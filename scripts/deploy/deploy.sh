@@ -60,6 +60,26 @@ log_info()  { echo -e "${GREEN}[INFO]${NC} $*"; }
 log_warn()  { echo -e "${YELLOW}[WARN]${NC} $*"; }
 log_err()   { echo -e "${RED}[ERR]${NC} $*"; }
 log_debug() { [[ "$VERBOSE" == "true" ]] && echo -e "${CYAN}[DEBUG]${NC} $*" || true; }
+
+# Check that the file really holds a private key. A malformed key would fail
+# later at connection time with an opaque ssh error.
+validate_private_key() {
+    local key_file="$1"
+    if ! command -v ssh-keygen >/dev/null 2>&1; then
+        if [[ "${ALLOW_UNVALIDATED_SSH_KEY:-}" == "1" ]]; then
+            log_warn "ssh-keygen not found — the private key format is NOT validated"
+            return 0
+        fi
+        log_err "ssh-keygen not found — the private key cannot be validated"
+        return 1
+    fi
+    if ssh-keygen -y -f "$key_file" >/dev/null 2>&1; then
+        log_debug "Private key format OK: $key_file"
+        return 0
+    fi
+    log_err "Invalid private key: $key_file"
+    return 1
+}
 log_step()  { echo -e "\n${BOLD}${BLUE}▶ $*${NC}"; }
 log_phase() { echo -e "\n${BOLD}${CYAN}═══ $* ═══${NC}"; }
 
@@ -220,17 +240,20 @@ setup_ssh() {
 
   if [[ -n "${SSH_PRIVATE_KEY:-}" ]]; then
     if [[ -f "$ssh_dir/id_rsa" ]]; then
+      validate_private_key "$ssh_dir/id_rsa" || exit 2
       log_warn "SSH auth: SSH_PRIVATE_KEY set but $ssh_dir/id_rsa already exists — keeping existing key"
       USE_KEY_FILE=true
       KEY_SOURCE="existing-file"
     else
       echo "$SSH_PRIVATE_KEY" > "$ssh_dir/id_rsa"
       chmod 600 "$ssh_dir/id_rsa"
+      validate_private_key "$ssh_dir/id_rsa" || exit 2
       log_info "SSH auth: SSH_PRIVATE_KEY (GitLab CI style)"
       USE_KEY_FILE=true
       KEY_SOURCE="SSH_PRIVATE_KEY"
     fi
   elif [[ -n "${SSH_PRIVATE_KEY_PATH:-}" && -f "${SSH_PRIVATE_KEY_PATH:-}" ]]; then
+    validate_private_key "$SSH_PRIVATE_KEY_PATH" || exit 2
     log_info "SSH auth: SSH_PRIVATE_KEY_PATH ($SSH_PRIVATE_KEY_PATH)"
     USE_KEY_FILE=true
     KEY_SOURCE="SSH_PRIVATE_KEY_PATH"
