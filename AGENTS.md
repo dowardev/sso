@@ -334,12 +334,12 @@ NEVER create git commits unless the user explicitly requests it. This overrides 
 
 ## Ticket / Issue Policy
 
-NEVER create or edit GitLab issues (or any external issue/ticket) without the user explicitly asking for it. Creating an issue is a mutation an agent must never do on its own initiative — even when a finding, follow-up, or proposal seems obvious. If you think an issue is warranted, propose it in the conversation and ask the user first; only create it after an explicit request. This also covers branch names derived from issues: do not branch off an issue that was not requested.
+NEVER create or edit GitHub issues (or any external issue/ticket) without the user explicitly asking for it. Creating an issue is a mutation an agent must never do on its own initiative — even when a finding, follow-up, or proposal seems obvious. If you think an issue is warranted, propose it in the conversation and ask the user first; only create it after an explicit request. This also covers branch names derived from issues: do not branch off an issue that was not requested.
 
 This rule exists because tickets (unlike code) are project-planning artifacts the user owns: content, priority, and even whether an item deserves a ticket are the user's decisions, not the agent's. The same applies to changelog/package edits that imply a release decision — propose, don't act.
 
-Before creating anything, search for open duplicates first (the gitlab-issue-create skill owns that search: host, project and auth):
-  GET https://gitlab.com/api/v4/projects/<url-encoded-project-path>/issues?state=opened&search=QUERY&per_page=20
+Before creating anything, search for open duplicates first (the github-issue-create skill owns that search: host, project and auth):
+  GET https://api.github.com/repos/<owner>/<repo>/issues?state=open&per_page=100
 If a clear duplicate exists, do NOT create a second one: comment on the existing
 issue and ask the user (comment on the existing / create anyway).
 
