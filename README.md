@@ -402,3 +402,5 @@ Este monorepo contiene componentes con licencias distintas:
 Ver `LICENSE` (AGPLv3) y `LICENSE-COMMERCIAL.md` en la raíz.
 Ver `back/LICENSE` para el servidor.
 Ver `packages/*/LICENSE`, `front/LICENSE` para SDKs (MIT).
+
+[![Built with Gentle-AI](https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png)](https://github.com/Gentleman-Programming/gentle-ai)
