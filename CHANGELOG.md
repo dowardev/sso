@@ -41,6 +41,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Rolling back the hashing migrations can no longer destroy a client secret**: the rollback of the migration that stores the client secret as a digest used to drop the digest column, which left every client that had already authenticated with no secret at all — and the previous release reads a missing secret as a *public* client, silently dropping the secret check of the `authorization_code` grant. The rollback is now a no-op, both migrations are re-runnable, and the deploy runbook states that rolling the *application* back requires re-registering the client secrets, because a client that already authenticated once has no plaintext left by design.
+    - `back/database/migrations/2026_11_18_000000_add_client_secret_hash_to_sso_clients_table.php` — the column add is guarded by `Schema::hasColumn()` and `down()` keeps the column and its values.
+    - `back/database/migrations/2026_11_18_000001_hash_oauth_auth_codes_table.php` — the run verifies at the end that no row still holds a plaintext code and fails loudly naming the count, so a half-applied run cannot silently lose the in-flight codes.
+    - `back/app/Models/SsoClient.php` — while a legacy plaintext is still present it is the source of truth, because it is the newer write: a secret rotated between the migration and the deploy used to leave the stale digest deciding, so the new secret was rejected while the old one still authenticated.
+    - `DEPLOY.md` — the runbook states that both migrations are re-runnable, that an interrupted run must be replayed with `php artisan migrate --force`, and what rolling the application back costs.
+
+- **The rate limit on `/api/refresh-token` answers with the app error contract and no longer logs the user out**: the endpoint inherited the generic limiter, whose bucket is shared with every other throttled route of the API and whose 429 body carries no `code`, so a burst on `/login` could exhaust the refresh allowance and the SPA could not tell a rate limit from an expired session. It now has its own per-IP bucket and answers like every other 429 of this API, and a rate-limited refresh keeps the session instead of throwing it away.
+    - `back/app/Http/Middleware/ThrottleRefreshToken.php` (new) — the dedicated limiter: its own bucket, 10 requests per minute per IP, the app error contract (`code` = `auth.too_many_attempts`, `retry_after`) and the `Retry-After` / `X-RateLimit-*` headers.
+    - `back/routes/api.php` — `/api/refresh-token` uses `throttle.refresh` instead of the generic `throttle:10,1`.
+    - `front/src/services/api.ts` — the refresh outcome distinguishes `rate_limited` from `failed`: a 429 keeps the session and reports the limit, every other failure keeps logging the user out.
+    - `front/tests/unit/apiRefreshRateLimit.spec.ts` (new) — pins both halves: a rate-limited refresh keeps the session, a failed refresh still logs out.
+
+- **The atomic claim of the authorization code is now covered by a test**: the conditional update that decides which of two concurrent redemptions wins was unreachable by the suite, because the earlier `used_at` check short-circuited first. The new test simulates the race deterministically and fails if the claim is reverted.
+    - `back/tests/Feature/RateLimitEnvironmentTest.php` — the race is armed through the database query events, so the code is consumed between the read and the claim; the redemption must then be rejected like any other invalid code.
+
 - **The release pipeline can deploy again after the GitLab → GitHub migration**: the `production` environment only allowed the `main` branch, so the tag that carries the release was rejected with `Tag "vX.Y.Z" is not allowed to deploy to production`; the environment now also allows the `v*` tag policy. The runner's deploy key was no longer in the server's `authorized_keys` either (the `scp` step failed with `Permission denied (publickey)`), so the deploy now uses a dedicated CI key instead of a shared one.
     - `deploy.md` — new section "GitHub Actions deployment (post-GitLab migration)" documenting the environment policies, the deploy-key rotation procedure, the unused `HEALTHCHECK_URL_*` variables and the asset accumulation on the server.
 
