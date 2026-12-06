@@ -198,6 +198,13 @@ class OAuth2Service
         // from NULL wins. A concurrent redemption that already consumed the
         // code gets 0 rows updated and is rejected exactly like any other
         // invalid code.
+        //
+        // The claim is deliberately NOT released if the issuance below
+        // throws. Releasing it would re-open the replay window for a code
+        // whose token may already have been partially issued (a token
+        // minted, a session registered). A failed issuance therefore burns
+        // the code on purpose: the client must restart the authorize flow
+        // and obtain a fresh code.
         $claimed = OAuthAuthCode::where('id', $authCode->id)
             ->whereNull('used_at')
             ->update(['used_at' => now()]);

@@ -9,6 +9,7 @@ use App\Models\SsoClient;
 use App\Support\ApiError;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -146,10 +147,110 @@ class ClientSecretHashingTest extends TestCase
     {
         $client = $this->makeClient();
 
+        // The resource must not expose the secret, but the absence of the
+        // key only proves something if the client really holds one.
+        $digest = DB::table('sso_clients')->where('client_id', 'machine-app')->value('client_secret_hash');
+
+        $this->assertIsString($digest);
+        $this->assertSame(64, strlen($digest));
+        $this->assertTrue($client->hasSecret());
+
         $resource = (new SsoClientResource($client))->resolve(request());
 
         $this->assertIsArray($resource);
         $this->assertArrayNotHasKey('client_secret', $resource);
         $this->assertArrayNotHasKey('client_secret_hash', $resource);
+    }
+
+    /**
+     * F4: the digest and the legacy plaintext can disagree when the secret
+     * was rotated between the migration and this deploy: the previous code
+     * wrote the new plaintext while the digest still held the old secret.
+     *
+     * The plaintext is the newer write, so it is the source of truth: the
+     * new secret must authenticate and the digest must converge to it.
+     */
+    public function test_legacy_plaintext_wins_over_a_stale_digest(): void
+    {
+        DB::table('sso_clients')->insert([
+            'name' => 'Rotated App',
+            'client_id' => 'rotated-app',
+            'client_secret' => 'new-secret-value',
+            'client_secret_hash' => hash('sha256', 'old-secret-value'),
+            'redirect_url' => 'https://example.com/callback',
+            'allowed_origins' => json_encode(['https://example.com']),
+            'grant_types' => json_encode(['client_credentials']),
+            'active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->postJson('/api/oauth/token', [
+            'grant_type' => 'client_credentials',
+            'client_id' => 'rotated-app',
+            'client_secret' => 'new-secret-value',
+        ])->assertOk();
+
+        $row = DB::table('sso_clients')->where('client_id', 'rotated-app')->first();
+
+        $this->assertNull($row->client_secret, 'The legacy plaintext survived the authentication.');
+        $this->assertSame(
+            hash('sha256', 'new-secret-value'),
+            $row->client_secret_hash,
+            'The digest did not converge to the live secret.',
+        );
+    }
+
+    public function test_stale_digest_does_not_authenticate_the_old_secret(): void
+    {
+        DB::table('sso_clients')->insert([
+            'name' => 'Rotated App',
+            'client_id' => 'rotated-app',
+            'client_secret' => 'new-secret-value',
+            'client_secret_hash' => hash('sha256', 'old-secret-value'),
+            'redirect_url' => 'https://example.com/callback',
+            'allowed_origins' => json_encode(['https://example.com']),
+            'grant_types' => json_encode(['client_credentials']),
+            'active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $response = $this->postJson('/api/oauth/token', [
+            'grant_type' => 'client_credentials',
+            'client_id' => 'rotated-app',
+            'client_secret' => 'old-secret-value',
+        ]);
+
+        $response->assertStatus(403);
+        $response->assertJsonPath('code', ApiError::CLIENT_INVALID_CREDENTIALS);
+    }
+
+    /**
+     * F1: rolling the migration back must not strip the secret of a client
+     * that was already upgraded (its plaintext is gone, so only the digest
+     * is left).
+     */
+    public function test_rollback_keeps_the_digest_of_an_upgraded_client(): void
+    {
+        $this->makeClient();
+
+        $digest = DB::table('sso_clients')->where('client_id', 'machine-app')->value('client_secret_hash');
+
+        $this->assertIsString($digest);
+        $this->assertSame(64, strlen($digest));
+
+        $migration = require database_path('migrations/2026_11_18_000000_add_client_secret_hash_to_sso_clients_table.php');
+        $migration->down();
+
+        $this->assertTrue(
+            Schema::hasColumn('sso_clients', 'client_secret_hash'),
+            'The rollback dropped the digest column, leaving the client without a secret.',
+        );
+
+        $row = DB::table('sso_clients')->where('client_id', 'machine-app')->first();
+
+        $this->assertSame($digest, $row->client_secret_hash, 'The rollback changed the digest value.');
+        $this->assertNull($row->client_secret);
     }
 }

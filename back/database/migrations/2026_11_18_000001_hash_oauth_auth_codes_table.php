@@ -25,6 +25,12 @@ return new class extends Migration
             ->orderBy('id')
             ->chunkById(500, function ($rows) {
                 foreach ($rows as $row) {
+                    if ($row->code === null || $row->code === '') {
+                        // No code stored: nothing to hash and nothing to
+                        // lose.
+                        continue;
+                    }
+
                     $code = (string) $row->code;
 
                     // Rows already hashed (idempotency: the migration may be
@@ -38,6 +44,36 @@ return new class extends Migration
                         ->update(['code' => hash('sha256', $code)]);
                 }
             });
+
+        // Verification: a half-applied run leaves rows holding a plaintext
+        // code, which the hash-only redemption lookup can never find — the
+        // in-flight codes would be silently lost. Fail loudly instead, so
+        // the deploy stops and the migration can be re-run (it is
+        // idempotent).
+        $this->assertAllCodesHashed();
+    }
+
+    /**
+     * Guard against a half-applied run: every row that still holds a value
+     * that is not a 64-character lowercase hex digest is a plaintext code
+     * that the hash-only redemption lookup cannot find.
+     *
+     * @throws RuntimeException naming the number of offending rows.
+     */
+    public function assertAllCodesHashed(): void
+    {
+        $remaining = DB::table('oauth_auth_codes')
+            ->whereNotNull('code')
+            ->where('code', '!=', '')
+            ->get()
+            ->filter(fn ($row) => preg_match('/^[a-f0-9]{64}$/', (string) $row->code) !== 1)
+            ->count();
+
+        if ($remaining > 0) {
+            throw new RuntimeException(
+                "oauth_auth_codes: {$remaining} row(s) still hold a plaintext code after the hashing migration."
+            );
+        }
     }
 
     /**

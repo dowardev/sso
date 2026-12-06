@@ -152,4 +152,66 @@ class AuthorizationCodeHashingTest extends TestCase
 
         $this->redeem($code)->assertStatus(400);
     }
+
+    /**
+     * F5: the hashing migration converts the rows that still hold a
+     * plaintext code and is re-runnable, so a partially applied run can be
+     * replayed without failing on already-hashed rows.
+     */
+    public function test_hashing_migration_converts_plaintext_codes_and_is_re_runnable(): void
+    {
+        $plaintext = 'plaintext-code-value';
+
+        DB::table('oauth_auth_codes')->insert([
+            'code' => $plaintext,
+            'user_id' => $this->user->id,
+            'sso_client_id' => $this->client->id,
+            'redirect_uri' => 'https://rp.example.com/auth/callback',
+            'expires_at' => now()->addMinutes(10),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $migration = require database_path('migrations/2026_11_18_000001_hash_oauth_auth_codes_table.php');
+
+        $migration->up();
+
+        $stored = DB::table('oauth_auth_codes')->where('code', hash('sha256', $plaintext))->value('id');
+
+        $this->assertNotNull($stored, 'The plaintext code was not converted to its digest.');
+
+        // Re-running the migration must not fail nor change the value.
+        $migration->up();
+
+        $this->assertSame(
+            $stored,
+            DB::table('oauth_auth_codes')->where('code', hash('sha256', $plaintext))->value('id'),
+            'A re-run of the migration changed the stored digest.',
+        );
+    }
+
+    /**
+     * F5: a half-applied run leaves plaintext codes that the hash-only
+     * lookup cannot find. The migration must fail loudly, naming how many
+     * rows are still plaintext.
+     */
+    public function test_hashing_migration_fails_loudly_when_a_plaintext_code_survives(): void
+    {
+        DB::table('oauth_auth_codes')->insert([
+            'code' => 'half-applied-plaintext-code',
+            'user_id' => $this->user->id,
+            'sso_client_id' => $this->client->id,
+            'redirect_uri' => 'https://rp.example.com/auth/callback',
+            'expires_at' => now()->addMinutes(10),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $migration = require database_path('migrations/2026_11_18_000001_hash_oauth_auth_codes_table.php');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('oauth_auth_codes: 1 row(s) still hold a plaintext code');
+
+        $migration->assertAllCodesHashed();
+    }
 }

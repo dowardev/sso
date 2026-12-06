@@ -85,8 +85,16 @@ class SsoClient extends Model
      * Constant-time comparison of a submitted secret against the stored one.
      *
      * Both sides are hashed first, so the comparison leaks neither the value
-     * nor the length of the secret. A legacy row is compared against the
-     * digest of its plaintext, which keeps the comparison constant-time too.
+     * nor the length of the secret.
+     *
+     * While a legacy plaintext is still present it is the source of truth:
+     * it is the newer write (a secret rotated by the previous code release
+     * between the migration and this deploy), while the digest may still
+     * hold the old secret. The plaintext is therefore compared against the
+     * digest of the submitted secret, and on a match it is re-hashed and
+     * dropped, so the digest converges to the live secret.
+     *
+     * Only when no plaintext is present does the digest alone decide.
      */
     public function secretMatches(?string $submitted): bool
     {
@@ -96,12 +104,20 @@ class SsoClient extends Model
 
         $candidate = self::hashSecret($submitted);
 
-        if (is_string($this->client_secret_hash) && $this->client_secret_hash !== '') {
-            return hash_equals($this->client_secret_hash, $candidate);
+        if (is_string($this->client_secret) && $this->client_secret !== '') {
+            if (! hash_equals(self::hashSecret($this->client_secret), $candidate)) {
+                return false;
+            }
+
+            // The match proves the plaintext is the live secret: re-hash it
+            // and drop the plaintext.
+            $this->upgradeLegacySecret();
+
+            return true;
         }
 
-        if (is_string($this->client_secret) && $this->client_secret !== '') {
-            return hash_equals(self::hashSecret($this->client_secret), $candidate);
+        if (is_string($this->client_secret_hash) && $this->client_secret_hash !== '') {
+            return hash_equals($this->client_secret_hash, $candidate);
         }
 
         return false;
