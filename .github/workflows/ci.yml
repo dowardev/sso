@@ -202,6 +202,49 @@ jobs:
         run: vendor/bin/pint --test
 
   # ============================================================
+  # STAGE: audit
+  # Falla ante cualquier advisory de dependencia. Es un gate
+  # independiente: no bloquea el deploy por tag (un advisory nuevo
+  # no debe congelar un release en curso sin intervención humana),
+  # pero deja el PR en rojo y abre el trabajo de upgrade.
+  #
+  # `composer audit` y `pnpm audit` leen los lockfiles: no hace
+  # falta instalar dependencias para correrlos.
+  # ============================================================
+  dependency_audit:
+    name: dependency_audit
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Audit the backend dependencies
+        working-directory: back
+        run: composer audit --no-interaction
+
+      - name: Audit the server package dependencies
+        working-directory: packages/sso-server
+        run: composer audit --no-interaction
+
+      - name: Audit the npm dependencies
+        run: pnpm audit
+
+  # ============================================================
   # STAGE: test
   # En GitLab estos jobs no declaran `needs`, por lo que esperan a que
   # termine el stage `lint` completo. Se replica con needs sobre los 4 lints.
