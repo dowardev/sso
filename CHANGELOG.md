@@ -53,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `front/src/services/api.ts` — the refresh outcome distinguishes `rate_limited` from `failed`: a 429 keeps the session and reports the limit, every other failure keeps logging the user out.
     - `front/tests/unit/apiRefreshRateLimit.spec.ts` (new) — pins both halves: a rate-limited refresh keeps the session, a failed refresh still logs out.
 
+- **Every rate limit now answers with the app error contract**: the generic limiter answered with the framework body `{"message":"Too Many Attempts."}`, which carries no `code`, so the SPA could not resolve its own copy for the limit and the user read the raw English framework message instead of "Demasiados intentos. Inténtalo de nuevo más tarde." The limit was invisible outside production before, so the gap only became reachable when the limiter started applying there.
+    - `back/app/Http/Middleware/ThrottleRequests.php` — the limit answer now carries `code` = `auth.too_many_attempts`, a `retry_after` and the rate limit headers the framework computed.
+    - `back/tests/Feature/RateLimitEnvironmentTest.php` — the contract of the generic limiter is pinned.
+
 - **The atomic claim of the authorization code is now covered by a test**: the conditional update that decides which of two concurrent redemptions wins was unreachable by the suite, because the earlier `used_at` check short-circuited first. The new test simulates the race deterministically and fails if the claim is reverted.
     - `back/tests/Feature/RateLimitEnvironmentTest.php` — the race is armed through the database query events, so the code is consumed between the read and the claim; the redemption must then be rejected like any other invalid code.
 

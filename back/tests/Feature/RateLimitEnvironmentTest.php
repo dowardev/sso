@@ -53,6 +53,24 @@ class RateLimitEnvironmentTest extends TestCase
         $this->postJson('/api/register', [])->assertStatus(429);
     }
 
+    public function test_generic_throttle_answers_with_the_app_error_contract(): void
+    {
+        // The generic limiter used to answer with the framework body
+        // `{"message":"Too Many Attempts."}`, which carries no `code`, so the
+        // SPA could not resolve its own copy for the limit. Every other 429
+        // of this API answers with the app contract.
+        for ($i = 0; $i < 3; $i++) {
+            $this->postJson('/api/register', [])->assertStatus(422);
+        }
+
+        $response = $this->postJson('/api/register', []);
+
+        $response->assertStatus(429);
+        $response->assertJsonPath('code', ApiError::AUTH_TOO_MANY_ATTEMPTS);
+        $response->assertJsonStructure(['message', 'code', 'retry_after']);
+        $this->assertTrue($response->headers->has('Retry-After'));
+    }
+
     public function test_generic_throttle_is_skipped_in_local(): void
     {
         // The limiter must exist: the route still carries the generic
