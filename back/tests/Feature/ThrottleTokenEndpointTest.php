@@ -4,15 +4,32 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\ThrottleRequests;
 use App\Models\SsoClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
+/**
+ * Covers the dedicated `throttle.token` middleware in isolation.
+ *
+ * The generic `throttle:N,M` middleware is disabled for this class because
+ * it shares the limiter bucket with the dedicated one and would answer 429
+ * first, hiding the dedicated middleware's own behaviour (burst gate, sliding
+ * window, bucket separation and its `retry_after` body). The generic limiter
+ * has its own coverage in Tests\Feature\RateLimitEnvironmentTest.
+ */
 class ThrottleTokenEndpointTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(ThrottleRequests::class);
+    }
 
     private function makeClient(array $overrides = []): SsoClient
     {

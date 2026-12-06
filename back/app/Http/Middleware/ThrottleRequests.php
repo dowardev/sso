@@ -8,17 +8,18 @@ use Closure;
 use Illuminate\Routing\Middleware\ThrottleRequests as BaseThrottleRequests;
 
 /**
- * Enforces rate limiting only in the production environment.
+ * Enforces rate limiting in every environment except local development.
  *
- * Local/testing requests pass straight through so development is not
- * interrupted by "Too Many Attempts". Production keeps the original
- * throttle behaviour untouched.
+ * Only `local` passes straight through, so development is not interrupted by
+ * "Too Many Attempts". Testing and staging enforce the limit exactly like
+ * production, which is what makes the rate limiting verifiable by the test
+ * suite instead of being silently inert everywhere but production.
  */
 class ThrottleRequests extends BaseThrottleRequests
 {
     public function handle($request, Closure $next, $maxAttempts = 60, $decayMinutes = 1, $prefix = '')
     {
-        if (! app()->environment('production')) {
+        if (app()->environment('local')) {
             return $next($request);
         }
 

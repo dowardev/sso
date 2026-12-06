@@ -130,6 +130,13 @@ class TotpLoginTest extends TestCase
 
     public function test_backup_code_is_single_use(): void
     {
+        // The generic throttle shares one limiter bucket per IP across every
+        // throttled route, so this flow (two logins plus two code verifications)
+        // would hit the limit and never reach the single-use assertion it is
+        // about. Rate limiting has its own coverage in
+        // Tests\Feature\RateLimitEnvironmentTest.
+        $this->withoutMiddleware(\App\Http\Middleware\ThrottleRequests::class);
+
         $user = $this->makeEnrolledUser($secret, $backupCodes);
 
         // Use the first code successfully.
