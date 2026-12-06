@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Rate limiting is enforced outside production, so it is no longer a silent no-op**: the generic `throttle:N,M` middleware used to let every request through unless `APP_ENV` was exactly `production`, which meant the defense was absent in staging and could not be covered by a single test. It now applies in every environment except `local`, so the development loop is still uninterrupted while staging and the test suite exercise the real limiter.
+    - `back/app/Http/Middleware/ThrottleRequests.php` — the bypass is now `app()->environment('local')`.
+    - `back/routes/api.php` — `POST /api/refresh-token` gains `throttle:10,1`; it previously had no rate limit at all.
+    - `back/app/Http/Middleware/ThrottleTokenEndpoint.php` — `grant_type=authorization_code` is no longer exempt from every limiter: the generic `throttle:10,1` of the token endpoint covers it again.
+    - `back/tests/Feature/RateLimitEnvironmentTest.php` (new) — the limiter is proven to answer 429 under `testing`, to stay out of the way under `local`, and to cap the two endpoints that had no limit.
+    - `back/tests/Feature/ThrottleTokenEndpointTest.php`, `back/tests/Feature/TotpEnrollmentTest.php`, `back/tests/Feature/TotpLoginTest.php` — the dedicated token limiter is exercised in isolation and the two TOTP flows that exceed the shared per-IP bucket no longer depend on the limiter being inert.
+
+- **The OAuth client secret is no longer stored in plaintext**: the secret was kept verbatim in the `sso_clients` table and compared with `!==`, so a database dump was enough to impersonate a client and the comparison leaked the secret through its timing. It is now stored as a SHA-256 digest and compared in constant time.
+    - `back/app/Models/SsoClient.php` — assigning a secret stores its digest and leaves the column empty; `secretMatches()` compares digests with `hash_equals`; `hasSecret()` drives the public/confidential decision.
+    - `back/app/Services/OAuth2Service.php` — the `client_credentials` grant verifies the secret through `secretMatches()`.
+    - `back/app/Http/Controllers/OAuth2Controller.php` — the confidential-client check reads the same signal.
+    - `back/database/migrations/2026_11_18_000000_add_client_secret_hash_to_sso_clients_table.php` (new) — adds the digest column and populates it from the secrets already stored. The legacy plaintext is removed lazily, the first time a client authenticates successfully, which is also the moment the digest is proven to work.
+    - `back/tests/Feature/ClientSecretHashingTest.php` (new) — covers the storage, the successful and failed authentications, the upgrade of a legacy row and the fact that the admin API never exposes the secret.
+
+- **The authorization code is no longer stored in plaintext and cannot be redeemed twice**: the code sat verbatim in the `oauth_auth_codes` table, and the single-use mark was a plain update, so two concurrent redemptions of the same code could both succeed. The code is now persisted as a digest and claimed with a conditional update that only one request can win.
+    - `back/app/Models/OAuthAuthCode.php` — `hashCode()`.
+    - `back/app/Services/OAuth2Service.php` — the code is persisted hashed while the client still receives the raw one, the lookup is by digest, and the consumption is a `whereNull('used_at')` update whose affected-row count decides the winner.
+    - `back/app/Http/Controllers/OAuth2Controller.php` — the activity-log lookup hashes the code before reading it.
+    - `back/database/migrations/2026_11_18_000001_hash_oauth_auth_codes_table.php` (new) — converts the codes already stored; it is re-runnable and drops nothing.
+    - `back/tests/Feature/AuthorizationCodeHashingTest.php` (new) — covers the storage, the redemption, the rejected second redemption and the rejection of a code consumed by another request.
+
+### Added
+
+- **Dependencies are audited on every pull request, and Dependabot opens the upgrade PRs**: the repository had no dependency auditing at all, so advisories only surfaced when something broke at runtime.
+    - `.github/workflows/ci.yml` — new `dependency_audit` job runs `composer audit` in `back/` and in `packages/sso-server/`, plus `pnpm audit` on the workspace root. It fails the pull request but does not block the deploy jobs, so a new advisory never freezes a release in progress without a human in the loop.
+    - `.github/dependabot.yml` (new) — weekly updates for the two Composer packages and the pnpm workspace, grouped so the pull requests stay reviewable.
+    - The backlog this gate exposes is tracked in #24.
+
 ### Fixed
 
 - **The release pipeline can deploy again after the GitLab → GitHub migration**: the `production` environment only allowed the `main` branch, so the tag that carries the release was rejected with `Tag "vX.Y.Z" is not allowed to deploy to production`; the environment now also allows the `v*` tag policy. The runner's deploy key was no longer in the server's `authorized_keys` either (the `scp` step failed with `Permission denied (publickey)`), so the deploy now uses a dedicated CI key instead of a shared one.
