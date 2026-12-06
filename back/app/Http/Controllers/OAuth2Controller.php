@@ -446,7 +446,7 @@ class OAuth2Controller extends Controller
         }
 
         if ($request->grant_type === 'authorization_code') {
-            $authCode = OAuthAuthCode::where('code', $request->code)->first();
+            $authCode = OAuthAuthCode::where('code', OAuthAuthCode::hashCode((string) $request->code))->first();
             $user = $authCode?->user;
 
             if ($user) {

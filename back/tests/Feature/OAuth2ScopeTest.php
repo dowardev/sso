@@ -87,7 +87,7 @@ class OAuth2ScopeTest extends TestCase
         // space-separated and persisted on the auth code. Without this, a
         // client that never sent `scope=` would get an empty scope on
         // every token, breaking the OIDC userinfo claim groups.
-        $authCode = OAuthAuthCode::where('code', $code)->firstOrFail();
+        $authCode = OAuthAuthCode::where('code', OAuthAuthCode::hashCode($code))->firstOrFail();
         $this->assertSame('openid profile email offline_access', $authCode->scope);
     }
 
@@ -104,7 +104,7 @@ class OAuth2ScopeTest extends TestCase
 
         $response->assertOk();
 
-        $authCode = OAuthAuthCode::where('code', $response->json('code'))->firstOrFail();
+        $authCode = OAuthAuthCode::where('code', OAuthAuthCode::hashCode($response->json('code')))->firstOrFail();
         $this->assertSame('openid email', $authCode->scope);
     }
 
@@ -198,7 +198,7 @@ class OAuth2ScopeTest extends TestCase
                 'code_challenge_method' => 'S256',
             ])->assertOk()->json('code');
 
-        $authCode = OAuthAuthCode::where('code', $code)->firstOrFail();
+        $authCode = OAuthAuthCode::where('code', OAuthAuthCode::hashCode($code))->firstOrFail();
         $this->assertSame('openid profile email offline_access', $authCode->scope);
     }
 
