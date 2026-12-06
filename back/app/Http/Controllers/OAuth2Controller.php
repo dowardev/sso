@@ -516,7 +516,7 @@ class OAuth2Controller extends Controller
 
     private function isConfidentialClient(SsoClient $client): bool
     {
-        return is_string($client->client_secret) && $client->client_secret !== '';
+        return $client->hasSecret();
     }
 
     /**

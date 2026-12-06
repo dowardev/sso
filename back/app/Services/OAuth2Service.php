@@ -126,13 +126,18 @@ class OAuth2Service
             return null;
         }
 
-        if (! $client->client_secret) {
+        if (! $client->hasSecret()) {
             return null;
         }
 
-        if (! isset($data['client_secret']) || $data['client_secret'] !== $client->client_secret) {
+        if (! $client->secretMatches($data['client_secret'] ?? null)) {
             return null;
         }
+
+        // A client written before the hashing change still carries its
+        // plaintext. Now that the secret is proven to match, drop it and
+        // keep only the hash.
+        $client->upgradeLegacySecret();
 
         return $this->jwtService->generateClientToken($client->client_id, 'client_credentials');
     }
