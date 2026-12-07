@@ -8,11 +8,10 @@
  * text nor the element exists in this app. It could never pass, and no CI
  * job ran it either.
  *
- * These specs assert what a user actually sees. The sign-in half only
- * applies to a fresh environment, where no user exists yet: it creates the
- * first administrator through the public setup endpoint and signs in with
- * it. In an environment that already has users it is skipped with a log
- * line, so the suite stays useful in both cases.
+ * These specs assert what a user actually sees. They read the setup state
+ * first, because the application itself does: until the first administrator
+ * exists, the router sends every visitor to the setup wizard, so the login
+ * form is only reachable in an environment that was already set up.
  */
 
 const FIRST_ADMIN = {
@@ -22,22 +21,31 @@ const FIRST_ADMIN = {
   password: 'E2ePassw0rd!2026',
 };
 
-const USER_INPUT = 'input[placeholder="Ingresa tu usuario"]';
-const PASSWORD_INPUT = 'input[placeholder="Ingresa tu contraseña"]';
+// The submit button of the credentials step.
+const SUBMIT_BUTTON = 'ion-button.auth-submit';
+
+/**
+ * Whether the application was already set up, i.e. whether it has a user.
+ * The sign-in half of the suite only applies when it does not.
+ */
+function setupCompleted(): Cypress.Chainable<boolean> {
+  return cy.request('/api/setup/status').then((response) => Boolean(response.body?.setup_completed));
+}
 
 describe('login', () => {
-  it('sends the root path to the login page and renders the credentials form', () => {
+  it('sends the root path to the login page or to the setup wizard', () => {
     cy.visit('/');
 
-    cy.location('pathname').should('eq', '/login');
-    cy.contains('ion-title', 'Iniciar Sesión').should('be.visible');
-    cy.get(USER_INPUT).should('be.visible');
-    cy.get(PASSWORD_INPUT).should('be.visible');
+    // An environment without users is sent to the setup wizard; an
+    // environment with users lands on the login page.
+    cy.location('pathname').should('be.oneOf', ['/login', '/setup']);
   });
 
   it('signs the first administrator in', function () {
-    cy.request('/api/setup/status').then((status) => {
-      if (status.body?.setup_completed) {
+    setupCompleted().then((completed) => {
+      if (completed) {
+        // The environment already has users: the first administrator does
+        // not exist here, so there is nothing to sign in with.
         this.skip();
       }
 
@@ -54,14 +62,30 @@ describe('login', () => {
     });
 
     cy.visit('/login');
-    cy.get(USER_INPUT).type(FIRST_ADMIN.user);
-    cy.get(PASSWORD_INPUT).type(FIRST_ADMIN.password, { log: false });
-    cy.get('ion-button[type="submit"]').click();
+    cy.fillIonInput(0, FIRST_ADMIN.user);
+    cy.fillIonInput(1, FIRST_ADMIN.password);
+    cy.get(SUBMIT_BUTTON).click();
 
-    // The session is stored and the router leaves the login page.
+    // The router leaves the login page once the session is established.
+    // This assertion retries, so by the time it passes the response has
+    // arrived and the session is already stored.
+    cy.location('pathname').should('not.eq', '/login');
     cy.window().then((win) => {
       expect(win.localStorage.getItem('token')).to.not.be.null;
     });
-    cy.location('pathname').should('not.eq', '/login');
+  });
+
+  it('renders the credentials form', () => {
+    // By now the application is set up in either case: the environment
+    // already had users, or the previous test created the first
+    // administrator. So the login page is always reachable here.
+    cy.visit('/login');
+
+    cy.location('pathname').should('eq', '/login');
+    cy.contains('ion-title', 'Iniciar Sesión').should('be.visible');
+    cy.get('ion-input').should('have.length', 2);
+    cy.get('ion-input').eq(0).should('be.visible');
+    cy.get('ion-input').eq(1).should('be.visible');
+    cy.get(SUBMIT_BUTTON).should('be.visible');
   });
 });

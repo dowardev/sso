@@ -379,6 +379,11 @@ jobs:
       - name: Start the frontend dev server
         working-directory: front
         env:
+          # Relative API URL: the SPA talks to /api on its own origin and the
+          # dev server proxies it to the backend, so the browser never makes
+          # a cross-origin request and the CORS policy is not involved.
+          # The value has to be defined: the app reads it without a guard.
+          VITE_API_URL: '/api'
           VITE_PROXY_TARGET: http://localhost:8001
         run: |
           nohup pnpm exec vite --port 8101 --strictPort > /tmp/vite.log 2>&1 &
