@@ -28,9 +28,12 @@ class CspReportController extends Controller
 
         return response()->json([
             'data' => $reports->items(),
-            'current_page' => $reports->current_page,
-            'last_page' => $reports->last_page,
-            'per_page' => $reports->per_page,
+            // The paginator exposes these as methods; reading them as
+            // properties raised "Undefined property" and the endpoint
+            // answered 500 for every admin.
+            'current_page' => $reports->currentPage(),
+            'last_page' => $reports->lastPage(),
+            'per_page' => $reports->perPage(),
             'total' => $reports->total(),
         ]);
     }
