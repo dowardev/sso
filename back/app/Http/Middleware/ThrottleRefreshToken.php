@@ -6,7 +6,9 @@ namespace App\Http\Middleware;
 
 use App\Support\ApiError;
 use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -34,6 +36,13 @@ use Symfony\Component\HttpFoundation\Response;
  * `local` is exempt, exactly like the generic limiter (S1: rate limiting
  * applies in testing, staging and production only, so development is not
  * interrupted).
+ *
+ * The bucket is checked and counted in ONE atomic step: a lock serializes
+ * the bucket and `RateLimiter::increment()` returns the new count. A
+ * check-then-act sequence (read the counter, then increment it) leaves a
+ * window in which concurrent requests observe the same count and ALL pass
+ * the limit. When the lock cannot be taken in time the request fails closed
+ * with 429 instead of going through uncounted.
  */
 class ThrottleRefreshToken
 {
@@ -42,6 +51,12 @@ class ThrottleRefreshToken
     private const DEFAULT_WINDOW_SECONDS = 60;
 
     private const KEY_PREFIX = 'refresh_token_throttle';
+
+    private const LOCK_PREFIX = 'refresh_token_throttle_lock:';
+
+    private const LOCK_SECONDS = 5;
+
+    private const LOCK_WAIT_SECONDS = 2;
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -53,20 +68,33 @@ class ThrottleRefreshToken
         $windowSeconds = self::DEFAULT_WINDOW_SECONDS;
         $key = $this->key($request);
 
-        if (RateLimiter::tooManyAttempts($key, $maxAttempts)) {
-            $retryAfter = max(1, RateLimiter::availableIn($key));
+        // The check and the count must be one operation: reading the counter
+        // and incrementing it afterwards lets concurrent requests observe
+        // the same count and all pass the limit. The lock serializes the
+        // bucket and `increment` returns the new count, so no request slips
+        // through unchecked.
+        $lock = Cache::lock(self::LOCK_PREFIX.$key, self::LOCK_SECONDS);
 
-            return $this->tooManyRequests($maxAttempts, $retryAfter);
+        try {
+            return $lock->block(self::LOCK_WAIT_SECONDS, function () use ($request, $next, $key, $maxAttempts, $windowSeconds) {
+                $attempts = RateLimiter::increment($key, $windowSeconds);
+
+                if ($attempts > $maxAttempts) {
+                    return $this->tooManyRequests($maxAttempts, max(1, RateLimiter::availableIn($key)));
+                }
+
+                $response = $next($request);
+
+                $response->headers->set('X-RateLimit-Limit', (string) $maxAttempts);
+                $response->headers->set('X-RateLimit-Remaining', (string) max(0, $maxAttempts - $attempts));
+
+                return $response;
+            });
+        } catch (LockTimeoutException) {
+            // Another request holds this bucket: fail closed instead of
+            // letting this one through without being counted.
+            return $this->tooManyRequests($maxAttempts, max(1, RateLimiter::availableIn($key)));
         }
-
-        RateLimiter::hit($key, $windowSeconds);
-
-        $response = $next($request);
-
-        $response->headers->set('X-RateLimit-Limit', (string) $maxAttempts);
-        $response->headers->set('X-RateLimit-Remaining', (string) RateLimiter::remaining($key, $maxAttempts));
-
-        return $response;
     }
 
     /**

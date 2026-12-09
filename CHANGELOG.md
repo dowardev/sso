@@ -35,11 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Dependencies are audited on every pull request, and Dependabot opens the upgrade PRs**: the repository had no dependency auditing at all, so advisories only surfaced when something broke at runtime.
-    - `.github/workflows/ci.yml` — new `dependency_audit` job runs `composer audit` in `back/` and in `packages/sso-server/`, plus `pnpm audit` on the workspace root. It fails the pull request but does not block the deploy jobs, so a new advisory never freezes a release in progress without a human in the loop.
+    - `.github/workflows/ci.yml` — new `dependency_audit` job runs `composer audit --locked` in `back/` and in `packages/sso-server/`, plus `pnpm audit` on the workspace root. `--locked` is what makes the step real: without it `composer audit` reads the *installed* packages, and the job runs on a fresh checkout with no install, so it never analysed the committed lockfiles. The Composer steps are informative for now (`continue-on-error`) while the advisory backlog of #24 is still open: they report the advisories without blocking the pipeline.
     - `.github/dependabot.yml` (new) — weekly updates for the two Composer packages and the pnpm workspace, grouped so the pull requests stay reviewable.
     - The backlog this gate exposes is tracked in #24.
 
 ### Fixed
+
+- **The dedicated refresh limiter now checks and counts in one atomic step**: the bucket was read and then incremented in two separate operations, so concurrent refresh requests could all observe the same count before any of them recorded its hit, and all of them passed the ten-per-minute limit; the new abuse control did not hold under a parallel burst. The bucket is now serialized by a lock and counted with a single atomic increment, and a request that cannot take the lock in time fails closed with 429 instead of going through uncounted.
+    - `back/app/Http/Middleware/ThrottleRefreshToken.php` — the check and the count are one operation (`RateLimiter::increment()` under a per-bucket lock), and a lock timeout answers 429.
+    - `back/tests/Feature/ThrottleTokenEndpointTest.php` — the observable limit of the dedicated limiter is pinned (ten requests pass, the eleventh is 429) and the fail-closed path is covered.
 
 - **Rolling back the hashing migrations can no longer destroy a client secret**: the rollback of the migration that stores the client secret as a digest used to drop the digest column, which left every client that had already authenticated with no secret at all — and the previous release reads a missing secret as a *public* client, silently dropping the secret check of the `authorization_code` grant. The rollback is now a no-op, both migrations are re-runnable, and the deploy runbook states that rolling the *application* back requires re-registering the client secrets, because a client that already authenticated once has no plaintext left by design.
     - `back/database/migrations/2026_11_18_000000_add_client_secret_hash_to_sso_clients_table.php` — the column add is guarded by `Schema::hasColumn()` and `down()` keeps the column and its values.

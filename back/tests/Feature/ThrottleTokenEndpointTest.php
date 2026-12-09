@@ -19,6 +19,10 @@ use Tests\TestCase;
  * first, hiding the dedicated middleware's own behaviour (burst gate, sliding
  * window, bucket separation and its `retry_after` body). The generic limiter
  * has its own coverage in Tests\Feature\RateLimitEnvironmentTest.
+ *
+ * It also covers the dedicated refresh limiter (throttle.refresh) on
+ * POST /api/refresh-token: the observable limit it enforces and the
+ * fail-closed path taken while the bucket lock is held.
  */
 class ThrottleTokenEndpointTest extends TestCase
 {
@@ -278,5 +282,47 @@ class ThrottleTokenEndpointTest extends TestCase
 
         Carbon::setTestNow();
         Cache::flush();
+    }
+
+    public function test_dedicated_refresh_limiter_keeps_its_observable_limit(): void
+    {
+        // The dedicated refresh limiter (throttle.refresh) counts one attempt
+        // per request and answers 429 on the 11th request of the window.
+        for ($i = 0; $i < 10; $i++) {
+            $response = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.20'])
+                ->postJson('/api/refresh-token');
+
+            $this->assertNotEquals(
+                429,
+                $response->getStatusCode(),
+                "Request {$i} unexpectedly throttled before reaching the limit.",
+            );
+        }
+
+        $response = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.20'])
+            ->postJson('/api/refresh-token');
+
+        $response->assertStatus(429);
+        $response->assertHeader('X-RateLimit-Limit', '10');
+        $response->assertHeader('X-RateLimit-Remaining', '0');
+        $this->assertGreaterThan(0, (int) $response->headers->get('Retry-After'));
+    }
+
+    public function test_refresh_limiter_fails_closed_while_the_bucket_lock_is_held(): void
+    {
+        // While another request holds the bucket lock, this one must be
+        // answered with 429 instead of going through uncounted.
+        $lock = Cache::lock('refresh_token_throttle_lock:refresh_token_throttle:'.sha1('198.51.100.30'), 5);
+        $this->assertTrue($lock->get());
+
+        try {
+            $response = $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.30'])
+                ->postJson('/api/refresh-token');
+
+            $response->assertStatus(429);
+            $response->assertHeader('X-RateLimit-Limit', '10');
+        } finally {
+            $lock->release();
+        }
     }
 }
