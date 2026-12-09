@@ -71,7 +71,7 @@ describe('login', () => {
     // arrived and the session is already stored.
     cy.location('pathname').should('not.eq', '/login');
     cy.window().then((win) => {
-      expect(win.localStorage.getItem('token')).to.not.be.null;
+      expect(win.localStorage.getItem('token')).to.not.equal(null);
     });
   });
 

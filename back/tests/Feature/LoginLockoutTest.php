@@ -7,7 +7,9 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Support\ApiError;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -66,7 +68,7 @@ class LoginLockoutTest extends TestCase
         $this->assertSame(4, (int) $row->attempts);
         $this->assertNotNull($row->locked_until);
 
-        $lockedUntil = \Illuminate\Support\Carbon::parse($row->locked_until);
+        $lockedUntil = Carbon::parse($row->locked_until);
         $this->assertTrue($lockedUntil->isFuture());
         $this->assertEqualsWithDelta(now()->addMinutes(15)->timestamp, $lockedUntil->timestamp, 120);
     }
@@ -88,7 +90,7 @@ class LoginLockoutTest extends TestCase
         $response->assertJsonPath('message', 'Too many attempts. The account is temporarily locked.');
         $this->assertArrayHasKey('locked_until', $response->json());
 
-        $lockedUntil = \Illuminate\Support\Carbon::parse($response->json('locked_until'));
+        $lockedUntil = Carbon::parse($response->json('locked_until'));
         $this->assertTrue($lockedUntil->isFuture());
     }
 
@@ -135,7 +137,7 @@ class LoginLockoutTest extends TestCase
     /**
      * One failed login for the pair under test.
      */
-    private function failedLogin(): \Illuminate\Testing\TestResponse
+    private function failedLogin(): TestResponse
     {
         return $this->postJson('/api/login', [
             'email' => $this->email,
