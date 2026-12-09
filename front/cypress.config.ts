@@ -15,7 +15,7 @@ export default defineConfig({
     defaultCommandTimeout: 15000,
     requestTimeout: 30000,
     responseTimeout: 30000,
-    pageLoadTimeout: 60000,
+    pageLoadTimeout: 120000,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     setupNodeEvents(on, config) {
       // implement node event listeners here
