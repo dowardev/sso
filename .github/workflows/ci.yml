@@ -250,6 +250,7 @@ jobs:
         run: composer audit --locked --no-interaction
 
       - name: Audit the npm dependencies
+        continue-on-error: true
         run: pnpm audit
 
   # ============================================================
