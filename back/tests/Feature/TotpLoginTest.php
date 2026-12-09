@@ -9,6 +9,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\ThrottleRequests;
 use App\Models\TotpBackupCode;
 use App\Models\TotpCredential;
 use App\Models\User;
@@ -135,7 +136,7 @@ class TotpLoginTest extends TestCase
         // would hit the limit and never reach the single-use assertion it is
         // about. Rate limiting has its own coverage in
         // Tests\Feature\RateLimitEnvironmentTest.
-        $this->withoutMiddleware(\App\Http\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
 
         $user = $this->makeEnrolledUser($secret, $backupCodes);
 
