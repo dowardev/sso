@@ -4,16 +4,15 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\ThrottleRequests;
 use App\Models\OAuthAuthCode;
 use App\Models\SsoClient;
 use App\Models\User;
 use App\Services\OAuth2Service;
 use App\Support\ApiError;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -82,7 +81,7 @@ class RateLimitEnvironmentTest extends TestCase
         $this->assertNotNull($registerRoute, 'The /api/register route disappeared.');
         $this->assertContains('throttle:3,1', $registerRoute->gatherMiddleware());
         $this->assertSame(
-            \App\Http\Middleware\ThrottleRequests::class,
+            ThrottleRequests::class,
             app('router')->getMiddleware()['throttle'] ?? null,
             'The `throttle` alias no longer points at the app limiter.'
         );
