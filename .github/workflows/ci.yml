@@ -228,10 +228,12 @@ jobs:
         with:
           version: ${{ env.PNPM_VERSION }}
 
+      # No cache here: this job installs nothing, and asking for the pnpm
+      # cache made the post step of setup-node fail on a store that never
+      # existed, which turned the job red no matter what the audits said.
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
 
       # `--locked` audits the committed lockfile. Without it `composer audit`
       # reads the INSTALLED packages, and this job runs on a fresh checkout
