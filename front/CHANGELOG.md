@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The unit suite is one non-interactive command that reports the coverage**: `test:unit` was `vitest` in watch mode, so the documented command never terminated and was not the command CI runs, and there was no coverage configuration at all, so the untested gap was an assumption. The script is now `vitest run --coverage`, CI runs exactly that script, and the coverage uses the v8 provider with the `text` table in the log and the `lcov` report written to `front/coverage`.
+    - `package.json` — the `test:unit` script.
+    - `vite.config.ts` — the `coverage` block inside the `test` configuration.
+    - `tests/unit/testToolingContract.spec.ts` (new) — pins the contract: the script is non-interactive, CI runs it inside the `frontend_test_unit` job, the coverage block lives inside the `test` block, and the coverage provider stays on the same Vitest version.
+
 ## [v0.38.0] - 2026-11-23
 
 ### Added

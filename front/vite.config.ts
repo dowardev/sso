@@ -37,7 +37,9 @@ export default defineConfig({
     },
     // Coverage is measured on every run so the untested gap is a number
     // instead of an assumption. The v8 provider needs no extra
-    // instrumentation and the lcov report is the artifact CI keeps.
+    // instrumentation. The table is printed in the job log and the lcov
+    // report is written to ./coverage for a local run; CI does not keep
+    // the file, it only shows the table.
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
