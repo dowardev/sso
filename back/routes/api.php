@@ -25,7 +25,10 @@ Route::post('/login', [AuthController::class, 'login'])->middleware(['throttle.l
 Route::post('/crypto/blobs', [AuthController::class, 'cryptoBlobs'])->middleware(['throttle:5,1']);
 Route::post('/auth/methods', [AuthController::class, 'authMethods'])->middleware(['throttle:5,1']);
 Route::post('/login/advanced/verify', [AuthController::class, 'loginAdvancedVerify'])->middleware(['throttle.login', 'throttle:5,1']);
-Route::post('/refresh-token', [AuthController::class, 'refreshToken'])->middleware('refresh.token');
+// Dedicated limiter (own per-IP bucket + the app error contract on 429),
+// instead of the generic `throttle:10,1`, whose bucket is shared with every
+// other throttled route. See ThrottleRefreshToken.
+Route::post('/refresh-token', [AuthController::class, 'refreshToken'])->middleware(['throttle.refresh', 'refresh.token']);
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:3,1');
 Route::post('/register/advanced', [AuthController::class, 'registerAdvanced'])->middleware('throttle:3,1');
 Route::post('/recovery/verify', [AuthController::class, 'recoveryVerify'])->middleware('throttle:10,1');

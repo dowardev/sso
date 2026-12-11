@@ -9,7 +9,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Rate limiting is enforced outside production, so it is no longer a silent no-op**: the generic `throttle:N,M` middleware used to let every request through unless `APP_ENV` was exactly `production`, which meant the defense was absent in staging and could not be covered by a single test. It now applies in every environment except `local`, so the development loop is still uninterrupted while staging and the test suite exercise the real limiter.
+    - `back/app/Http/Middleware/ThrottleRequests.php` — the bypass is now `app()->environment('local')`.
+    - `back/routes/api.php` — `POST /api/refresh-token` gains `throttle:10,1`; it previously had no rate limit at all.
+    - `back/app/Http/Middleware/ThrottleTokenEndpoint.php` — `grant_type=authorization_code` is no longer exempt from every limiter: the generic `throttle:10,1` of the token endpoint covers it again.
+    - `back/tests/Feature/RateLimitEnvironmentTest.php` (new) — the limiter is proven to answer 429 under `testing`, to stay out of the way under `local`, and to cap the two endpoints that had no limit.
+    - `back/tests/Feature/ThrottleTokenEndpointTest.php`, `back/tests/Feature/TotpEnrollmentTest.php`, `back/tests/Feature/TotpLoginTest.php` — the dedicated token limiter is exercised in isolation and the two TOTP flows that exceed the shared per-IP bucket no longer depend on the limiter being inert.
+
+- **The OAuth client secret is no longer stored in plaintext**: the secret was kept verbatim in the `sso_clients` table and compared with `!==`, so a database dump was enough to impersonate a client and the comparison leaked the secret through its timing. It is now stored as a SHA-256 digest and compared in constant time.
+    - `back/app/Models/SsoClient.php` — assigning a secret stores its digest and leaves the column empty; `secretMatches()` compares digests with `hash_equals`; `hasSecret()` drives the public/confidential decision.
+    - `back/app/Services/OAuth2Service.php` — the `client_credentials` grant verifies the secret through `secretMatches()`.
+    - `back/app/Http/Controllers/OAuth2Controller.php` — the confidential-client check reads the same signal.
+    - `back/database/migrations/2026_11_18_000000_add_client_secret_hash_to_sso_clients_table.php` (new) — adds the digest column and populates it from the secrets already stored. The legacy plaintext is removed lazily, the first time a client authenticates successfully, which is also the moment the digest is proven to work.
+    - `back/tests/Feature/ClientSecretHashingTest.php` (new) — covers the storage, the successful and failed authentications, the upgrade of a legacy row and the fact that the admin API never exposes the secret.
+
+- **The authorization code is no longer stored in plaintext and cannot be redeemed twice**: the code sat verbatim in the `oauth_auth_codes` table, and the single-use mark was a plain update, so two concurrent redemptions of the same code could both succeed. The code is now persisted as a digest and claimed with a conditional update that only one request can win.
+    - `back/app/Models/OAuthAuthCode.php` — `hashCode()`.
+    - `back/app/Services/OAuth2Service.php` — the code is persisted hashed while the client still receives the raw one, the lookup is by digest, and the consumption is a `whereNull('used_at')` update whose affected-row count decides the winner.
+    - `back/app/Http/Controllers/OAuth2Controller.php` — the activity-log lookup hashes the code before reading it.
+    - `back/database/migrations/2026_11_18_000001_hash_oauth_auth_codes_table.php` (new) — converts the codes already stored; it is re-runnable and drops nothing.
+    - `back/tests/Feature/AuthorizationCodeHashingTest.php` (new) — covers the storage, the redemption, the rejected second redemption and the rejection of a code consumed by another request.
+
+### Added
+
+- **Dependencies are audited on every pull request, and Dependabot opens the upgrade PRs**: the repository had no dependency auditing at all, so advisories only surfaced when something broke at runtime.
+    - `.github/workflows/ci.yml` — new `dependency_audit` job runs `composer audit --locked` in `back/` and in `packages/sso-server/`, plus `pnpm audit` on the workspace root. `--locked` is what makes the step real: without it `composer audit` reads the *installed* packages, and the job runs on a fresh checkout with no install, so it never analysed the committed lockfiles. The Composer steps are informative for now (`continue-on-error`) while the advisory backlog of #24 is still open: they report the advisories without blocking the pipeline.
+    - `.github/dependabot.yml` (new) — weekly updates for the two Composer packages and the pnpm workspace, grouped so the pull requests stay reviewable.
+    - The backlog this gate exposes is tracked in #24.
+
 ### Fixed
+
+- **The dedicated refresh limiter now checks and counts in one atomic step**: the bucket was read and then incremented in two separate operations, so concurrent refresh requests could all observe the same count before any of them recorded its hit, and all of them passed the ten-per-minute limit; the new abuse control did not hold under a parallel burst. The bucket is now serialized by a lock and counted with a single atomic increment, and a request that cannot take the lock in time fails closed with 429 instead of going through uncounted.
+    - `back/app/Http/Middleware/ThrottleRefreshToken.php` — the check and the count are one operation (`RateLimiter::increment()` under a per-bucket lock), and a lock timeout answers 429.
+    - `back/tests/Feature/ThrottleTokenEndpointTest.php` — the observable limit of the dedicated limiter is pinned (ten requests pass, the eleventh is 429) and the fail-closed path is covered.
+
+- **Rolling back the hashing migrations can no longer destroy a client secret**: the rollback of the migration that stores the client secret as a digest used to drop the digest column, which left every client that had already authenticated with no secret at all — and the previous release reads a missing secret as a *public* client, silently dropping the secret check of the `authorization_code` grant. The rollback is now a no-op, both migrations are re-runnable, and the deploy runbook states that rolling the *application* back requires re-registering the client secrets, because a client that already authenticated once has no plaintext left by design.
+    - `back/database/migrations/2026_11_18_000000_add_client_secret_hash_to_sso_clients_table.php` — the column add is guarded by `Schema::hasColumn()` and `down()` keeps the column and its values.
+    - `back/database/migrations/2026_11_18_000001_hash_oauth_auth_codes_table.php` — the run verifies at the end that no row still holds a plaintext code and fails loudly naming the count, so a half-applied run cannot silently lose the in-flight codes.
+    - `back/app/Models/SsoClient.php` — while a legacy plaintext is still present it is the source of truth, because it is the newer write: a secret rotated between the migration and the deploy used to leave the stale digest deciding, so the new secret was rejected while the old one still authenticated.
+    - `DEPLOY.md` — the runbook states that both migrations are re-runnable, that an interrupted run must be replayed with `php artisan migrate --force`, and what rolling the application back costs.
+
+- **The rate limit on `/api/refresh-token` answers with the app error contract and no longer logs the user out**: the endpoint inherited the generic limiter, whose bucket is shared with every other throttled route of the API and whose 429 body carries no `code`, so a burst on `/login` could exhaust the refresh allowance and the SPA could not tell a rate limit from an expired session. It now has its own per-IP bucket and answers like every other 429 of this API, and a rate-limited refresh keeps the session instead of throwing it away.
+    - `back/app/Http/Middleware/ThrottleRefreshToken.php` (new) — the dedicated limiter: its own bucket, 10 requests per minute per IP, the app error contract (`code` = `auth.too_many_attempts`, `retry_after`) and the `Retry-After` / `X-RateLimit-*` headers.
+    - `back/routes/api.php` — `/api/refresh-token` uses `throttle.refresh` instead of the generic `throttle:10,1`.
+    - `front/src/services/api.ts` — the refresh outcome distinguishes `rate_limited` from `failed`: a 429 keeps the session and reports the limit, every other failure keeps logging the user out.
+    - `front/tests/unit/apiRefreshRateLimit.spec.ts` (new) — pins both halves: a rate-limited refresh keeps the session, a failed refresh still logs out.
+
+- **Every rate limit now answers with the app error contract**: the generic limiter answered with the framework body `{"message":"Too Many Attempts."}`, which carries no `code`, so the SPA could not resolve its own copy for the limit and the user read the raw English framework message instead of "Demasiados intentos. Inténtalo de nuevo más tarde." The limit was invisible outside production before, so the gap only became reachable when the limiter started applying there.
+    - `back/app/Http/Middleware/ThrottleRequests.php` — the limit answer now carries `code` = `auth.too_many_attempts`, a `retry_after` and the rate limit headers the framework computed.
+    - `back/tests/Feature/RateLimitEnvironmentTest.php` — the contract of the generic limiter is pinned.
+
+- **The atomic claim of the authorization code is now covered by a test**: the conditional update that decides which of two concurrent redemptions wins was unreachable by the suite, because the earlier `used_at` check short-circuited first. The new test simulates the race deterministically and fails if the claim is reverted.
+    - `back/tests/Feature/RateLimitEnvironmentTest.php` — the race is armed through the database query events, so the code is consumed between the read and the claim; the redemption must then be rejected like any other invalid code.
 
 - **The release pipeline can deploy again after the GitLab → GitHub migration**: the `production` environment only allowed the `main` branch, so the tag that carries the release was rejected with `Tag "vX.Y.Z" is not allowed to deploy to production`; the environment now also allows the `v*` tag policy. The runner's deploy key was no longer in the server's `authorized_keys` either (the `scp` step failed with `Permission denied (publickey)`), so the deploy now uses a dedicated CI key instead of a shared one.
     - `deploy.md` — new section "GitHub Actions deployment (post-GitLab migration)" documenting the environment policies, the deploy-key rotation procedure, the unused `HEALTHCHECK_URL_*` variables and the asset accumulation on the server.

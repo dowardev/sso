@@ -9,6 +9,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\ThrottleRequests;
 use App\Models\TotpBackupCode;
 use App\Models\TotpCredential;
 use App\Models\User;
@@ -231,6 +232,12 @@ class TotpEnrollmentTest extends TestCase
 
     public function test_backup_codes_regenerate_requires_re_auth_and_returns_new_set(): void
     {
+        // The generic throttle shares one limiter bucket per IP across every
+        // throttled route, so this flow (enroll + two regenerations) would hit
+        // the limit and never reach the re-auth assertion it is about. Rate
+        // limiting has its own coverage in Tests\Feature\RateLimitEnvironmentTest.
+        $this->withoutMiddleware(ThrottleRequests::class);
+
         $user = $this->makeUser();
         $token = $this->loginAs($user);
 

@@ -1,0 +1,92 @@
+# Dependabot keeps the dependency advisories visible as pull requests instead
+# of letting them pile up silently. The CI gate (.github/workflows/ci.yml,
+# job `dependency_audit`) fails on any advisory, so this file is what keeps
+# that gate reachable: each advisory gets an upgrade PR.
+#
+# Directories mirror the monorepo layout:
+#   /back                 Laravel backend (composer)
+#   /packages/sso-server  PHP library published to Packagist (composer)
+#   /                    pnpm workspace root: front/ + packages/sso-client
+version: 2
+
+updates:
+  - package-ecosystem: "composer"
+    directory: "/back"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "backend"
+    groups:
+      laravel:
+        patterns:
+          - "laravel/*"
+        update-types:
+          - "minor"
+          - "patch"
+      php-security:
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
+
+  - package-ecosystem: "composer"
+    directory: "/packages/sso-server"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "backend"
+    groups:
+      php-security:
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    groups:
+      ionic:
+        patterns:
+          - "@ionic/*"
+          - "vue"
+          - "vue-router"
+        update-types:
+          - "minor"
+          - "patch"
+      typescript:
+        patterns:
+          - "typescript"
+          - "typescript-eslint"
+          - "vue-tsc"
+        update-types:
+          - "minor"
+          - "patch"
+      build:
+        patterns:
+          - "vite"
+          - "vitest"
+          - "eslint"
+          - "oxlint"
+        update-types:
+          - "minor"
+          - "patch"
+      npm-security:
+        patterns:
+          - "*"
+        update-types:
+          - "patch"

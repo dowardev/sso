@@ -47,4 +47,16 @@ class OAuthAuthCode extends Model
     {
         return $this->used_at !== null;
     }
+
+    /**
+     * Hash of the authorization code as it is persisted in the `code` column.
+     *
+     * The raw code is only ever handed to the client; the database never
+     * stores it in plaintext. SHA-256 hex is 64 characters, which fits the
+     * existing VARCHAR(255) `code` column.
+     */
+    public static function hashCode(string $code): string
+    {
+        return hash('sha256', $code);
+    }
 }

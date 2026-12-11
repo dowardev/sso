@@ -55,9 +55,20 @@ const getHeaders = () => {
   return headers;
 };
 
-let refreshPromise: Promise<boolean> | null = null;
+/**
+ * Outcome of a refresh attempt.
+ *
+ * `rate_limited` is kept apart from `failed` on purpose: a throttled refresh
+ * means the endpoint is busy, not that the session died. Logging the user out
+ * on a 429 would throw away a still-valid session.
+ */
+type RefreshOutcome = 'refreshed' | 'rate_limited' | 'failed';
 
-async function refreshToken(): Promise<boolean> {
+const RATE_LIMITED_STATUS = 429;
+
+let refreshPromise: Promise<RefreshOutcome> | null = null;
+
+async function refreshToken(): Promise<RefreshOutcome> {
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = (async () => {
@@ -71,16 +82,18 @@ async function refreshToken(): Promise<boolean> {
         }
       );
 
-      if (!refreshResponse.ok) return false;
+      if (refreshResponse.status === RATE_LIMITED_STATUS) return 'rate_limited';
+
+      if (!refreshResponse.ok) return 'failed';
 
       const data = await refreshResponse.json();
       if (data.token) {
         localStorage.setItem('token', data.token);
-        return true;
+        return 'refreshed';
       }
-      return false;
+      return 'failed';
     } catch {
-      return false;
+      return 'failed';
     } finally {
       refreshPromise = null;
     }
@@ -117,9 +130,19 @@ async function fetchApi<T>(params: {
     let response = await doFetch();
 
     if (response.status === 401 && endpoint !== '/login' && endpoint !== '/refresh-token' && getHeaders()['Authorization']) {
-      const refreshed = await refreshToken();
-      if (refreshed) {
+      const outcome = await refreshToken();
+      if (outcome === 'refreshed') {
         response = await doFetch();
+      } else if (outcome === 'rate_limited') {
+        // The refresh endpoint is throttling us, so the session may still be
+        // valid: keep it and report the limit instead of logging the user out.
+        const rateLimitedError = new Error('Demasiados intentos. Inténtalo de nuevo más tarde.') as Error & {
+          code?: string;
+          status?: number;
+        };
+        rateLimitedError.code = 'auth.too_many_attempts';
+        rateLimitedError.status = RATE_LIMITED_STATUS;
+        throw rateLimitedError;
       } else {
         const { useAuthStore } = await import('@/stores/auth');
         const authStore = useAuthStore();

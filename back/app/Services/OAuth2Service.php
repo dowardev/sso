@@ -32,7 +32,7 @@ class OAuth2Service
         $code = Str::random(40);
 
         OAuthAuthCode::create([
-            'code' => $code,
+            'code' => OAuthAuthCode::hashCode($code),
             'user_id' => $user->id,
             'sso_client_id' => $client->id,
             'redirect_uri' => $data['redirect_uri'],
@@ -126,20 +126,25 @@ class OAuth2Service
             return null;
         }
 
-        if (! $client->client_secret) {
+        if (! $client->hasSecret()) {
             return null;
         }
 
-        if (! isset($data['client_secret']) || $data['client_secret'] !== $client->client_secret) {
+        if (! $client->secretMatches($data['client_secret'] ?? null)) {
             return null;
         }
+
+        // A client written before the hashing change still carries its
+        // plaintext. Now that the secret is proven to match, drop it and
+        // keep only the hash.
+        $client->upgradeLegacySecret();
 
         return $this->jwtService->generateClientToken($client->client_id, 'client_credentials');
     }
 
     public function handleAuthorizationCode(Request $request, SsoClient $client, array $data): ?array
     {
-        $authCode = OAuthAuthCode::where('code', $data['code'])
+        $authCode = OAuthAuthCode::where('code', OAuthAuthCode::hashCode((string) $data['code']))
             ->where('sso_client_id', $client->id)
             ->first();
 
@@ -189,7 +194,24 @@ class OAuth2Service
             }
         }
 
-        $authCode->update(['used_at' => now()]);
+        // Claim the code atomically: only the request that flips `used_at`
+        // from NULL wins. A concurrent redemption that already consumed the
+        // code gets 0 rows updated and is rejected exactly like any other
+        // invalid code.
+        //
+        // The claim is deliberately NOT released if the issuance below
+        // throws. Releasing it would re-open the replay window for a code
+        // whose token may already have been partially issued (a token
+        // minted, a session registered). A failed issuance therefore burns
+        // the code on purpose: the client must restart the authorize flow
+        // and obtain a fresh code.
+        $claimed = OAuthAuthCode::where('id', $authCode->id)
+            ->whereNull('used_at')
+            ->update(['used_at' => now()]);
+
+        if ($claimed === 0) {
+            return null;
+        }
 
         $user = User::with('roles')->find($authCode->user_id);
 

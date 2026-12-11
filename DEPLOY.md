@@ -72,6 +72,28 @@ chmod -R 775 storage bootstrap/cache
 
 Without them Blade fails with *"Please provide a valid cache path."*
 
+> **Note (secret/code hashing migrations).** The migrations that hash the
+> OAuth `client_secret` and the authorization `code` are **re-runnable**: the
+> client-secret one skips the column when it already exists, and the
+> authorization-code one skips the rows that already hold a digest. If a run
+> is interrupted, run `php artisan migrate --force` again: the code migration
+> verifies at the end that no row still holds a plaintext code and **fails
+> loudly** (naming how many rows are still plaintext) instead of silently
+> losing the in-flight codes.
+>
+> Their `down()` is a no-op on purpose. A hash cannot be reversed, so a
+> rollback keeps the `client_secret_hash` column and its values: a client
+> that was already upgraded (its plaintext removed) would otherwise lose its
+> secret entirely and be silently treated as a public client.
+>
+> **Rolling the application back is a different matter and it is not
+> automatic.** A client that already authenticated once has its plaintext
+> removed by design, and the previous release reads a missing `client_secret`
+> as a *public* client. If you roll the application back to a release that
+> predates the hashing, re-register the client secrets before that release
+> serves traffic. Rolling forward again needs nothing: the digests are still
+> in place and the migrations are re-runnable.
+
 ### 4. Upload the files
 
 ```bash
