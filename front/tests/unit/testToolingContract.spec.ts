@@ -1,160 +1,109 @@
-import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import ts from 'typescript';
 
-const frontRoot = resolve(__dirname, '..', '..')
+const frontRoot = resolve(__dirname, '..', '..');
 
 function readFrontFile(params: { path: string }): string {
-  const { path } = params
-  return readFileSync(resolve(frontRoot, path), 'utf8')
+  const { path } = params;
+  return readFileSync(resolve(frontRoot, path), 'utf8');
 }
 
 /**
- * Blanks the comments and the content of the string literals of a source
- * file, keeping its length, so the brace counter below only sees the
- * structure of the file. A brace inside a comment or inside a string is not
- * a block boundary: a URL such as 'http://localhost:8001/api' would
- * otherwise truncate the scan.
+ * The configuration is read with the TypeScript parser instead of with a
+ * hand-written scanner: a scanner has to guess what every character means,
+ * and a single regex literal or template expression is enough to make it
+ * report a block boundary that does not exist.
  */
-function blankCommentsAndStrings(params: { source: string }): string {
-  const { source } = params
-  const chars = source.split('')
-  let state: 'code' | 'line' | 'block' | 'single' | 'double' | 'template' = 'code'
-  let index = 0
-
-  while (index < chars.length) {
-    const char = chars[index]
-    const next = chars[index + 1]
-
-    if (state === 'code') {
-      if (char === '/' && next === '/') {
-        state = 'line'
-        chars[index] = ' '
-        chars[index + 1] = ' '
-        index += 2
-
-        continue
-      }
-
-      if (char === '/' && next === '*') {
-        state = 'block'
-        chars[index] = ' '
-        chars[index + 1] = ' '
-        index += 2
-
-        continue
-      }
-
-      if (char === "'") {
-        state = 'single'
-        index++
-
-        continue
-      }
-
-      if (char === '"') {
-        state = 'double'
-        index++
-
-        continue
-      }
-
-      if (char === '`') {
-        state = 'template'
-        index++
-
-        continue
-      }
-
-      index++
-
-      continue
-    }
-
-    if (state === 'line') {
-      if (char === '\n') {
-        state = 'code'
-        index++
-
-        continue
-      }
-
-      chars[index] = ' '
-      index++
-
-      continue
-    }
-
-    if (state === 'block') {
-      if (char === '*' && next === '/') {
-        chars[index] = ' '
-        chars[index + 1] = ' '
-        index += 2
-        state = 'code'
-
-        continue
-      }
-
-      if (char !== '\n') {
-        chars[index] = ' '
-      }
-
-      index++
-
-      continue
-    }
-
-    if (char === '\\') {
-      chars[index] = ' '
-
-      if (next !== undefined) {
-        chars[index + 1] = ' '
-      }
-
-      index += 2
-
-      continue
-    }
-
-    if ((state === 'single' && char === "'") || (state === 'double' && char === '"') || (state === 'template' && char === '`')) {
-      state = 'code'
-      index++
-
-      continue
-    }
-
-    if (char !== '\n') {
-      chars[index] = ' '
-    }
-
-    index++
-  }
-
-  return chars.join('')
+function parseSource(params: { source: string; fileName: string }): ts.SourceFile {
+  const { source, fileName } = params;
+  return ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
 
-function objectBlockRange(params: { source: string; key: string }): { start: number; end: number } {
-  const { source, key } = params
-  const keyIndex = source.indexOf(`${key}: {`)
+function viteConfigObject(params: { file: ts.SourceFile }): ts.ObjectLiteralExpression {
+  const { file } = params;
+  let config: ts.ObjectLiteralExpression | undefined;
 
-  expect(keyIndex, `the ${key} block is missing`).toBeGreaterThan(-1)
+  const visit = (node: ts.Node): void => {
+    if (config) {
+      return;
+    }
 
-  const open = source.indexOf('{', keyIndex)
-  let depth = 0
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'defineConfig'
+    ) {
+      const [argument] = node.arguments;
 
-  for (let index = open; index < source.length; index++) {
-    if (source[index] === '{') {
-      depth++
-    } else if (source[index] === '}') {
-      depth--
-
-      if (depth === 0) {
-        return { start: open, end: index }
+      if (argument && ts.isObjectLiteralExpression(argument)) {
+        config = argument;
+        return;
       }
     }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(file);
+
+  if (!config) {
+    throw new Error('the Vite configuration object was not found');
   }
 
-  throw new Error(`the ${key} block is not balanced`)
+  return config;
+}
+
+function propertyOf(params: {
+  object: ts.ObjectLiteralExpression;
+  name: string;
+}): ts.PropertyAssignment | undefined {
+  const { object, name } = params;
+
+  return object.properties.find((property): property is ts.PropertyAssignment => {
+    if (!ts.isPropertyAssignment(property)) {
+      return false;
+    }
+
+    const key = property.name;
+
+    if (ts.isIdentifier(key)) {
+      return key.text === name;
+    }
+
+    if (ts.isStringLiteral(key)) {
+      return key.text === name;
+    }
+
+    return false;
+  });
+}
+
+function requireObjectLiteral(params: { node: ts.Node; label: string }): ts.ObjectLiteralExpression {
+  const { node, label } = params;
+
+  if (!ts.isObjectLiteralExpression(node)) {
+    throw new Error(`${label} is not an object literal`);
+  }
+
+  return node;
+}
+
+function stringValueOf(params: { node: ts.Expression }): string | undefined {
+  const { node } = params;
+
+  return ts.isStringLiteral(node) ? node.text : undefined;
+}
+
+function stringArrayValueOf(params: { node: ts.Expression }): string[] {
+  const { node } = params;
+
+  if (!ts.isArrayLiteralExpression(node)) {
+    return [];
+  }
+
+  return node.elements.filter(ts.isStringLiteral).map((element) => element.text);
 }
 
 /**
@@ -162,57 +111,83 @@ function objectBlockRange(params: { source: string; key: string }): { start: num
  * satisfied by a stale or commented occurrence elsewhere in the workflow.
  */
 function ciJobBlock(params: { source: string; job: string }): string {
-  const { source, job } = params
-  const lines = source.split('\n')
-  const start = lines.findIndex((line) => line === `  ${job}:`)
+  const { source, job } = params;
+  const lines = source.split('\n');
+  const start = lines.findIndex((line) => line === `  ${job}:`);
 
-  expect(start, `the ${job} job is missing`).toBeGreaterThan(-1)
+  expect(start, `the ${job} job is missing`).toBeGreaterThan(-1);
 
-  let end = lines.length
+  let end = lines.length;
 
   for (let index = start + 1; index < lines.length; index++) {
     if (/^ {2}[A-Za-z0-9_-]+:\s*$/.test(lines[index])) {
-      end = index
-      break
+      end = index;
+      break;
     }
   }
 
-  return lines.slice(start, end).join('\n')
+  return lines.slice(start, end).join('\n');
 }
 
 describe('the frontend test tooling contract', () => {
   it('exposes a non-interactive unit test script that is the one CI runs', () => {
-    const pkg = JSON.parse(readFrontFile({ path: 'package.json' }))
+    const pkg = JSON.parse(readFrontFile({ path: 'package.json' }));
 
-    expect(pkg.scripts['test:unit']).toBe('vitest run --coverage')
-    expect(pkg.scripts['test:unit']).not.toContain('watch')
-  })
+    expect(pkg.scripts['test:unit']).toBe('vitest run --coverage');
+    expect(pkg.scripts['test:unit']).not.toContain('watch');
+  });
 
   it('runs the unit tests in CI through the package script', () => {
-    const job = ciJobBlock({ source: readFrontFile({ path: '../.github/workflows/ci.yml' }), job: 'frontend_test_unit' })
+    const job = ciJobBlock({
+      source: readFrontFile({ path: '../.github/workflows/ci.yml' }),
+      job: 'frontend_test_unit',
+    });
 
-    expect(job).toContain('run: pnpm run test:unit')
-    expect(job).not.toContain('vitest run')
-  })
+    expect(job).toContain('run: pnpm run test:unit');
+    expect(job).not.toContain('vitest run');
+  });
 
   it('configures coverage inside the Vitest test block, not at the Vite root', () => {
-    const source = readFrontFile({ path: 'vite.config.ts' })
-    const structure = blankCommentsAndStrings({ source })
-    const testBlock = objectBlockRange({ source: structure, key: 'test' })
-    const coverageBlock = objectBlockRange({ source: structure.slice(testBlock.start), key: 'coverage' })
-    const coverageStart = testBlock.start + coverageBlock.start
+    const source = readFrontFile({ path: 'vite.config.ts' });
+    const config = viteConfigObject({
+      file: parseSource({ source, fileName: 'vite.config.ts' }),
+    });
 
-    expect(coverageStart).toBeGreaterThan(testBlock.start)
-    expect(coverageStart).toBeLessThan(testBlock.end)
-    expect(structure.slice(0, testBlock.start)).not.toContain('coverage:')
-    expect(source.slice(testBlock.start, testBlock.end)).toContain("provider: 'v8'")
-    expect(source.slice(testBlock.start, testBlock.end)).toContain("'lcov'")
-    expect(source.slice(testBlock.start, testBlock.end)).toContain("reportsDirectory: './coverage'")
-  })
+    expect(
+      propertyOf({ object: config, name: 'coverage' }),
+      'the coverage block is at the Vite root, where Vitest ignores it'
+    ).toBeUndefined();
+
+    const testProperty = propertyOf({ object: config, name: 'test' });
+
+    if (!testProperty) {
+      throw new Error('the test block is missing');
+    }
+
+    const testBlock = requireObjectLiteral({ node: testProperty.initializer, label: 'the test block' });
+    const coverageProperty = propertyOf({ object: testBlock, name: 'coverage' });
+
+    if (!coverageProperty) {
+      throw new Error('the coverage block is missing from the test block');
+    }
+
+    const coverageBlock = requireObjectLiteral({
+      node: coverageProperty.initializer,
+      label: 'the coverage block',
+    });
+    const provider = propertyOf({ object: coverageBlock, name: 'provider' });
+    const reporter = propertyOf({ object: coverageBlock, name: 'reporter' });
+    const reportsDirectory = propertyOf({ object: coverageBlock, name: 'reportsDirectory' });
+
+    expect(provider && stringValueOf({ node: provider.initializer })).toBe('v8');
+    expect(reporter ? stringArrayValueOf({ node: reporter.initializer }) : []).toContain('text');
+    expect(reporter ? stringArrayValueOf({ node: reporter.initializer }) : []).toContain('lcov');
+    expect(reportsDirectory && stringValueOf({ node: reportsDirectory.initializer })).toBe('./coverage');
+  });
 
   it('keeps the coverage provider on the same vitest version', () => {
-    const pkg = JSON.parse(readFrontFile({ path: 'package.json' }))
+    const pkg = JSON.parse(readFrontFile({ path: 'package.json' }));
 
-    expect(pkg.devDependencies['@vitest/coverage-v8']).toBe(pkg.devDependencies.vitest)
-  })
-})
+    expect(pkg.devDependencies['@vitest/coverage-v8']).toBe(pkg.devDependencies.vitest);
+  });
+});
