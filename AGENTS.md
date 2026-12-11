@@ -78,7 +78,7 @@ php artisan serve --port=8001
 # Backend tests (PHPUnit)
 cd back && composer test
 
-# Frontend unit tests (Vitest)
+# Frontend unit tests (Vitest, non-interactive, reports coverage to front/coverage)
 cd front && pnpm run test:unit
 
 # Frontend e2e (Cypress)

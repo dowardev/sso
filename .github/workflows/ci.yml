@@ -325,7 +325,7 @@ jobs:
 
       - name: Run unit tests
         working-directory: front
-        run: pnpm exec vitest run
+        run: pnpm run test:unit
 
   server_test:
     name: server_test

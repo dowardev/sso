@@ -35,5 +35,13 @@ export default defineConfig({
     env: {
       VITE_API_URL: 'http://localhost:8001/api',
     },
+    // Coverage is measured on every run so the untested gap is a number
+    // instead of an assumption. The v8 provider needs no extra
+    // instrumentation and the lcov report is the artifact CI keeps.
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov'],
+      reportsDirectory: './coverage',
+    },
   },
 });
