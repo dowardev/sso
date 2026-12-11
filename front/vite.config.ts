@@ -21,7 +21,9 @@ export default defineConfig({
     },
     proxy: {
       '/api': {
-        target: 'http://localhost:8001',
+        // Configurable so the end-to-end suite can run against a backend on
+        // another port (the CI job and any local scratch instance).
+        target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:8001',
         changeOrigin: true,
       },
     },

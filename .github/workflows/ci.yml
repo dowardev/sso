@@ -359,6 +359,106 @@ jobs:
         run: php vendor/bin/phpunit
 
   # ============================================================
+  # STAGE: e2e
+  # Levanta un backend con una base SQLite nueva (sin usuarios) y
+  # el dev server del frontend, y corre la suite de Cypress contra
+  # la app real. El dev server hace de proxy hacia el backend, asi
+  # que la SPA y los `cy.request` hablan con el mismo origen.
+  #
+  # El e2e necesita el backend porque el login consulta /api/auth/methods
+  # al cargar, y porque el spec crea el primer administrador a traves
+  # del endpoint publico de setup.
+  # ============================================================
+  frontend_e2e:
+    name: frontend_e2e
+    runs-on: ubuntu-latest
+    needs: [backend_test, frontend_test_unit, server_test]
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    env:
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /tmp/e2e.sqlite
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install the backend dependencies
+        working-directory: back
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Prepare a fresh backend
+        working-directory: back
+        run: |
+          cp .env.testing.example .env
+          echo "APP_KEY=" >> .env
+          php artisan key:generate --force
+          mkdir -p keys
+          php artisan jwt:generate-keys || echo "jwt:generate-keys did not complete (keys may already exist)"
+          touch /tmp/e2e.sqlite
+          php artisan migrate --force
+          php artisan config:clear
+
+      - name: Install the frontend dependencies
+        working-directory: front
+        run: pnpm install --frozen-lockfile
+
+      - name: Start the backend
+        working-directory: back
+        run: |
+          nohup php artisan serve --port=8001 > /tmp/backend.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -sf http://localhost:8001/api/setup/status > /dev/null; then
+              echo "backend ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "the backend did not come up" >&2
+          tail -50 /tmp/backend.log >&2
+          exit 1
+
+      - name: Start the frontend dev server
+        working-directory: front
+        env:
+          # Relative API URL: the SPA talks to /api on its own origin and the
+          # dev server proxies it to the backend, so the browser never makes
+          # a cross-origin request and the CORS policy is not involved.
+          # The value has to be defined: the app reads it without a guard.
+          VITE_API_URL: '/api'
+          VITE_PROXY_TARGET: http://localhost:8001
+        run: |
+          nohup pnpm exec vite --port 8101 --strictPort > /tmp/vite.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -sf http://localhost:8101/ > /dev/null; then
+              echo "frontend ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "the frontend did not come up" >&2
+          tail -50 /tmp/vite.log >&2
+          exit 1
+
+      - name: Run the end-to-end suite
+        working-directory: front
+        env:
+          CYPRESS_BASE_URL: http://localhost:8101
+        run: pnpm exec cypress run
+
+  # ============================================================
   # STAGE: build
   # ============================================================
 
