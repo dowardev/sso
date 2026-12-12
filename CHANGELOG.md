@@ -39,6 +39,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `.github/dependabot.yml` (new) — weekly updates for the two Composer packages and the pnpm workspace, grouped so the pull requests stay reviewable.
     - The backlog this gate exposes is tracked in #24.
 
+### Changed
+
+- **The frontend unit suite is one non-interactive command, and it reports the coverage**: `front/package.json` exposed `test:unit` as `vitest` in watch mode, so the documented local command never terminated and was not the command CI ran, and the Vitest configuration had no coverage section at all, so the untested frontend gap was an assumption instead of a number. The script is now `vitest run --coverage`, CI runs exactly that script, and the gap is measured with the v8 provider on every run.
+    - `front/package.json` — the `test:unit` script.
+    - `front/vite.config.ts` — the `coverage` block inside the `test` configuration (`v8` provider, `text` and `lcov` reporters, `./coverage` as the report directory).
+    - `.github/workflows/ci.yml` — the `frontend_test_unit` job runs `pnpm run test:unit`.
+    - `front/pnpm-lock.yaml`, `pnpm-lock.yaml` — the `@vitest/coverage-v8` dependency. The root lockfile is included because the `sso-client` install jobs validate the whole workspace with `--frozen-lockfile`: without it the root install fails with `ERR_PNPM_OUTDATED_LOCKFILE`.
+    - `front/tests/unit/testToolingContract.spec.ts` (new) — pins the contract: the script is non-interactive, CI runs it inside the `frontend_test_unit` job, the coverage block lives inside the `test` block, and the coverage provider stays on the same Vitest version.
+    - `AGENTS.md` — documents the command and where the coverage report lands.
+
 ### Fixed
 
 - **The dedicated refresh limiter now checks and counts in one atomic step**: the bucket was read and then incremented in two separate operations, so concurrent refresh requests could all observe the same count before any of them recorded its hit, and all of them passed the ten-per-minute limit; the new abuse control did not hold under a parallel burst. The bucket is now serialized by a lock and counted with a single atomic increment, and a request that cannot take the lock in time fails closed with 429 instead of going through uncounted.
