@@ -1,0 +1,137 @@
+<?php
+
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Dowardev\SsoServer\Auth;
+
+use Dowardev\SsoServer\Http\SsoHttpClient;
+use Dowardev\SsoServer\Types\SsoConfig;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Holds the service credential of this consumer.
+ *
+ * The SSO issues a `client_credentials` token to a confidential client whose
+ * registration allows that grant. That token carries no DPoP binding, so it
+ * can call the SSO service endpoints from a server: it is the channel a
+ * backend uses to resolve the roles of a user whose access token is
+ * DPoP-bound and therefore unusable for a service call.
+ */
+class SsoServiceTokenProvider
+{
+    private const CACHE_PREFIX = 'sso_service_token:';
+
+    /**
+     * The token is used a few seconds before the SSO expires it, so a call
+     * that starts right at the boundary does not travel with a dead token.
+     */
+    private const EXPIRY_SKEW_SECONDS = 60;
+
+    public function __construct(
+        private readonly SsoConfig $config,
+        private readonly SsoHttpClient $httpClient,
+    ) {}
+
+    /**
+     * Drop the cached service token.
+     *
+     * The SSO can invalidate a token that was valid when it was issued: a
+     * rotated client secret, a redeploy with a new signing key, a revoked
+     * grant. A token the SSO refuses must not be presented again.
+     */
+    public function forget(): void
+    {
+        Cache::forget(self::CACHE_PREFIX.$this->config->clientId);
+    }
+
+    /**
+     * The service token of this consumer, or null when it has no credential.
+     *
+     * A null secret means this consumer holds no `client_credentials`
+     * registration: the resolver then keeps its legacy `/me` path.
+     */
+    public function token(): ?string
+    {
+        $secret = $this->config->clientSecret;
+
+        if ($secret === null || trim($secret) === '') {
+            return null;
+        }
+
+        $cached = Cache::get(self::CACHE_PREFIX.$this->config->clientId);
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
+
+        $response = $this->httpClient->postForToken('/oauth/token', [
+            'grant_type' => 'client_credentials',
+            'client_id' => $this->config->clientId,
+            'client_secret' => $secret,
+        ]);
+
+        $token = $response['token'] ?? null;
+
+        if (! is_string($token) || $token === '') {
+            Log::warning('SSO service token request failed', [
+                'client_id' => $this->config->clientId,
+            ]);
+
+            return null;
+        }
+
+        $ttl = $this->ttl($response, $token);
+
+        Cache::put(self::CACHE_PREFIX.$this->config->clientId, $token, $ttl);
+
+        return $token;
+    }
+
+    /**
+     * How long the token may be cached, in seconds.
+     *
+     * The `exp` claim of the token is authoritative: the `expires_in` of the
+     * response can overstate the real lifetime of an issued token.
+     */
+    private function ttl(array $response, ?string $token): int
+    {
+        $expiresIn = max(1, (int) ($response['expires_in'] ?? 3600));
+        $fromToken = $this->tokenLifetime($token);
+
+        if ($fromToken !== null) {
+            $expiresIn = min($expiresIn, $fromToken);
+        }
+
+        return max(1, $expiresIn - self::EXPIRY_SKEW_SECONDS);
+    }
+
+    /**
+     * The seconds left for the token itself, or null when it has no expiry.
+     */
+    private function tokenLifetime(?string $token): ?int
+    {
+        if ($token === null || $token === '') {
+            return null;
+        }
+
+        $parts = explode('.', $token);
+
+        if (count($parts) !== 3) {
+            return null;
+        }
+
+        $payload = base64_decode(strtr($parts[1], '-_', '+/').str_repeat('=', (4 - strlen($parts[1]) % 4) % 4), true);
+
+        if ($payload === false) {
+            return null;
+        }
+
+        $claims = json_decode($payload, true);
+
+        if (! is_array($claims) || ! isset($claims['exp'])) {
+            return null;
+        }
+
+        return (int) $claims['exp'] - now()->timestamp;
+    }
+}

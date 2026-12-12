@@ -15,6 +15,14 @@ return [
 
     'client_id' => env('SSO_CLIENT_ID', '1'),
 
+    // The service credential of this consumer. With it, role resolution runs
+    // over a service-to-service channel (`client_credentials` token against
+    // the SSO service endpoint) instead of forwarding the user's DPoP-bound
+    // token to `/me`. Leave it empty to keep the legacy `/me` behaviour.
+    // The SSO only accepts the secret of a confidential client whose
+    // `grant_types` allow `client_credentials`.
+    'client_secret' => env('SSO_CLIENT_SECRET'),
+
     'role_mappings' => [
         'admin' => ['slug' => 'admin'],
     ],

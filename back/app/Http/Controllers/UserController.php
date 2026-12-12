@@ -122,4 +122,28 @@ class UserController extends Controller
 
         return response()->json($users);
     }
+
+    /**
+     * Service-to-service role lookup (issue #50).
+     *
+     * A backend that holds a client registration asks the SSO which roles a
+     * user has, over a channel that carries no browser-held DPoP key: the
+     * request travels with a `client_credentials` token, which the SSO issues
+     * without binding it to a DPoP key.
+     */
+    public function apiRoles(string $user): JsonResponse
+    {
+        $model = User::find($user);
+
+        if (! $model) {
+            return response()->json(
+                ApiError::topLevel(ApiError::AUTH_USER_NOT_FOUND, 'User not found'),
+                404
+            );
+        }
+
+        return response()->json([
+            'roles' => $this->userService->getUserRolesForAuth($model),
+        ]);
+    }
 }

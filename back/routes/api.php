@@ -81,6 +81,7 @@ Route::get('/roles', [RoleController::class, 'index']);
 
 Route::middleware(['jwt.auth', 'client.credentials'])->group(function () {
     Route::get('/users', [UserController::class, 'apiIndex']);
+    Route::get('/users/{user}/roles', [UserController::class, 'apiRoles']);
 });
 
 Route::middleware('jwt.auth')->group(function () {

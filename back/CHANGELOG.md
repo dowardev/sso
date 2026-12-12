@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The SSO answers role queries over a service channel**: `GET /api/users/{user}/roles` returns the roles of a user for a caller that authenticates with a `client_credentials` token, in the same role shape `/me` returns. It is the channel a backend uses to resolve the roles of a user whose access token is DPoP-bound, and therefore cannot be replayed from a server.
+    - `app/Http/Controllers/UserController.php` — `apiRoles()`; a user that does not exist answers with the existing contract (`auth.user_not_found`).
+    - `routes/api.php` — the route lives in the `jwt.auth` + `client.credentials` group, so a user token is refused: an unbound one with `auth.forbidden`, a DPoP-bound one earlier, by the DPoP proof requirement.
+    - `app/Services/UserService.php` — `getUserRolesForAuth()` is the single mapper of the role shape and is shared with `/me`.
+    - `tests/Feature/ServiceRoleResolutionTest.php` (new) — covers the service call, the refusals and the unchanged `/me` shape.
+
 ## [v0.38.0] - 2026-11-23
 
 ### Added
