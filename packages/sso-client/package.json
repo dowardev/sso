@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "axios": "^1.6.0",
-    "@scure/bip39": "^2.3.0"
+    "@scure/bip39": "^2.4.0"
   },
   "devDependencies": {
     "typescript": "^5.3.0",
