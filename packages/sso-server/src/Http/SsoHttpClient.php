@@ -5,6 +5,7 @@
 namespace Dowardev\SsoServer\Http;
 
 use Dowardev\SsoServer\Types\SsoConfig;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -12,9 +13,20 @@ class SsoHttpClient
 {
     private const CLIENT_ID_ROUTES = ['/me', '/check-session'];
 
+    /**
+     * The status of the last request, so a caller can tell a refused
+     * credential apart from a request that simply found nothing.
+     */
+    private ?int $lastStatus = null;
+
     public function __construct(
         private readonly SsoConfig $config,
     ) {}
+
+    public function lastStatus(): ?int
+    {
+        return $this->lastStatus;
+    }
 
     public function get(string $path, string $bearerToken): ?array
     {
@@ -60,6 +72,8 @@ class SsoHttpClient
                 ? $request->post($url, $data)
                 : $request->get($url);
 
+            $this->lastStatus = $response->status();
+
             if ($response->successful()) {
                 return $response->json();
             }
@@ -70,6 +84,12 @@ class SsoHttpClient
 
             return null;
         } catch (\Exception $e) {
+            // A failed response is thrown as a RequestException when the
+            // request is retried, so the status is only known here.
+            $this->lastStatus = $e instanceof RequestException
+                ? $e->response->status()
+                : null;
+
             Log::warning("SSO HTTP request error: {$method} {$path}: ".$e->getMessage());
 
             return null;

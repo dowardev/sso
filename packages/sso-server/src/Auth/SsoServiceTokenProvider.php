@@ -34,6 +34,18 @@ class SsoServiceTokenProvider
     ) {}
 
     /**
+     * Drop the cached service token.
+     *
+     * The SSO can invalidate a token that was valid when it was issued: a
+     * rotated client secret, a redeploy with a new signing key, a revoked
+     * grant. A token the SSO refuses must not be presented again.
+     */
+    public function forget(): void
+    {
+        Cache::forget(self::CACHE_PREFIX.$this->config->clientId);
+    }
+
+    /**
      * The service token of this consumer, or null when it has no credential.
      *
      * A null secret means this consumer holds no `client_credentials`
@@ -68,10 +80,58 @@ class SsoServiceTokenProvider
             return null;
         }
 
-        $ttl = max(1, (int) ($response['expires_in'] ?? 3600) - self::EXPIRY_SKEW_SECONDS);
+        $ttl = $this->ttl($response, $token);
 
         Cache::put(self::CACHE_PREFIX.$this->config->clientId, $token, $ttl);
 
         return $token;
+    }
+
+    /**
+     * How long the token may be cached, in seconds.
+     *
+     * The `exp` claim of the token is authoritative: the `expires_in` of the
+     * response can overstate the real lifetime of an issued token.
+     */
+    private function ttl(array $response, ?string $token): int
+    {
+        $expiresIn = max(1, (int) ($response['expires_in'] ?? 3600));
+        $fromToken = $this->tokenLifetime($token);
+
+        if ($fromToken !== null) {
+            $expiresIn = min($expiresIn, $fromToken);
+        }
+
+        return max(1, $expiresIn - self::EXPIRY_SKEW_SECONDS);
+    }
+
+    /**
+     * The seconds left for the token itself, or null when it has no expiry.
+     */
+    private function tokenLifetime(?string $token): ?int
+    {
+        if ($token === null || $token === '') {
+            return null;
+        }
+
+        $parts = explode('.', $token);
+
+        if (count($parts) !== 3) {
+            return null;
+        }
+
+        $payload = base64_decode(strtr($parts[1], '-_', '+/').str_repeat('=', (4 - strlen($parts[1]) % 4) % 4), true);
+
+        if ($payload === false) {
+            return null;
+        }
+
+        $claims = json_decode($payload, true);
+
+        if (! is_array($claims) || ! isset($claims['exp'])) {
+            return null;
+        }
+
+        return (int) $claims['exp'] - now()->timestamp;
     }
 }

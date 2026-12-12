@@ -73,10 +73,32 @@ class SsoUserResolver
         $serviceToken = $this->serviceTokenProvider->token();
 
         if ($serviceToken !== null) {
-            $data = $this->httpClient->get('/users/'.rawurlencode($userId).'/roles', $serviceToken);
+            $path = '/users/'.rawurlencode($userId).'/roles';
+            $data = $this->httpClient->get($path, $serviceToken);
 
             if ($this->hasRoles($data)) {
                 return $data['roles'];
+            }
+
+            if (in_array($this->httpClient->lastStatus(), [401, 403], true)) {
+                // The SSO refused the cached token: it can be invalidated
+                // after it was issued, so drop it and exchange a fresh one
+                // before giving the request up.
+                $this->serviceTokenProvider->forget();
+
+                $freshToken = $this->serviceTokenProvider->token();
+
+                if ($freshToken !== null) {
+                    $data = $this->httpClient->get($path, $freshToken);
+
+                    if ($this->hasRoles($data)) {
+                        return $data['roles'];
+                    }
+
+                    if (in_array($this->httpClient->lastStatus(), [401, 403], true)) {
+                        $this->serviceTokenProvider->forget();
+                    }
+                }
             }
 
             Log::warning("SSO service role lookup failed for user {$userId}, falling back to the user channel");

@@ -4,10 +4,13 @@
 
 namespace Dowardev\SsoServer\Tests;
 
+use Carbon\Carbon;
+use Dowardev\SsoServer\Auth\SsoServiceTokenProvider;
 use Dowardev\SsoServer\Auth\SsoUserResolver;
 use Dowardev\SsoServer\Exceptions\SsoUserResolveException;
 use Dowardev\SsoServer\Http\SsoHttpClient;
 use Dowardev\SsoServer\Types\SsoConfig;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
@@ -35,7 +38,7 @@ class SsoUserResolverTest extends TestCase
             'sso.client_secret' => $clientSecret,
         ]);
 
-        foreach ([SsoConfig::class, SsoHttpClient::class, SsoUserResolver::class] as $abstract) {
+        foreach ([SsoConfig::class, SsoHttpClient::class, SsoServiceTokenProvider::class, SsoUserResolver::class] as $abstract) {
             app()->forgetInstance($abstract);
         }
     }
@@ -223,5 +226,73 @@ class SsoUserResolverTest extends TestCase
         config(['sso.client_id' => 'machine-app', 'sso.client_secret' => 'service-secret']);
 
         $this->assertSame('service-secret', SsoConfig::fromConfig()->clientSecret);
+    }
+
+    public function test_it_replaces_a_service_token_the_sso_refuses(): void
+    {
+        $this->configure('machine-app', 'service-secret');
+
+        $issued = 0;
+
+        Http::fake(function (Request $request) use (&$issued) {
+            if (str_contains($request->url(), '/oauth/token')) {
+                $issued++;
+
+                return Http::response([
+                    'token' => $issued === 1 ? 'dead-token' : 'fresh-token',
+                    'expires_in' => 3600,
+                ], 200);
+            }
+
+            if ($request->hasHeader('Authorization', 'Bearer fresh-token')) {
+                return Http::response(['roles' => $this->adminRoles()], 200);
+            }
+
+            return Http::response(['error' => 'unauthorized'], 401);
+        });
+
+        $roles = $this->resolver()->resolve('42', 'user-token');
+
+        $this->assertSame('admin', $roles[0]['slug']);
+        $this->assertSame(2, $issued);
+    }
+
+    public function test_it_caches_the_service_token_only_until_the_token_itself_expires(): void
+    {
+        $this->configure('machine-app', 'service-secret');
+
+        Carbon::setTestNow('2026-01-01 00:00:00');
+
+        Http::fake([
+            self::SSO_URL.'/oauth/token' => Http::response([
+                'token' => $this->jwtWithExpiry(now()->addSeconds(120)->timestamp),
+                'expires_in' => 3600,
+            ], 200),
+            self::SSO_URL.'/users/42/roles' => Http::response(['roles' => $this->adminRoles()], 200),
+        ]);
+
+        $this->resolver()->resolve('42', 'user-token');
+
+        Cache::forget('sso_user_roles:42');
+
+        // The token lives 120 seconds, so the cached copy cannot outlive it
+        // even though the response claims an hour.
+        Carbon::setTestNow(now()->addSeconds(90));
+
+        $this->resolver()->resolve('42', 'user-token');
+
+        $tokenCalls = Http::recorded()
+            ->filter(fn (array $pair) => str_contains($pair[0]->url(), '/oauth/token'));
+
+        $this->assertCount(2, $tokenCalls);
+
+        Carbon::setTestNow();
+    }
+
+    private function jwtWithExpiry(int $exp): string
+    {
+        $encode = fn (string $value) => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+
+        return $encode('{"alg":"none"}').'.'.$encode(json_encode(['exp' => $exp], JSON_THROW_ON_ERROR)).'.signature';
     }
 }
