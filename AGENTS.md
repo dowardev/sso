@@ -95,6 +95,7 @@ cd front && pnpm run lint
 - Frontend build (`pnpm run build`) runs **ESLint + vue-tsc** before Vite build
 - Root `package.json` uses pnpm workspaces; always use `pnpm` from root
 - OAuth2 clients must be registered via admin API before use
+- A backend that resolves roles through `packages/sso-server` needs a **confidential client whose `grant_types` allow `client_credentials`** and the secret in `SSO_CLIENT_SECRET`: the access token the SSO mints from a DPoP-bound refresh token carries the DPoP binding (`cnf.jkt`), so it cannot be replayed from a server to ask for the roles
 
 ## Architecture
 
