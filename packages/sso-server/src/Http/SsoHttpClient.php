@@ -26,7 +26,19 @@ class SsoHttpClient
         return $this->request('post', $path, $bearerToken, $data);
     }
 
-    private function request(string $method, string $path, string $bearerToken, array $data = []): ?array
+    /**
+     * Post without an `Authorization` header.
+     *
+     * The token exchange is the one request that carries the credential in
+     * its body, so it cannot carry a bearer token: it is the request that
+     * obtains one.
+     */
+    public function postForToken(string $path, array $data = []): ?array
+    {
+        return $this->request('post', $path, null, $data);
+    }
+
+    private function request(string $method, string $path, ?string $bearerToken, array $data = []): ?array
     {
         try {
             $url = $this->config->ssoUrl.'/'.ltrim($path, '/');
@@ -36,10 +48,13 @@ class SsoHttpClient
                 $url .= $separator.'client_id='.urlencode($this->config->clientId);
             }
 
-            $request = Http::withHeaders([
-                'Accept' => 'application/json',
-                'Authorization' => 'Bearer '.$bearerToken,
-            ])->timeout(5)->retry(2, 100);
+            $headers = ['Accept' => 'application/json'];
+
+            if ($bearerToken !== null && $bearerToken !== '') {
+                $headers['Authorization'] = 'Bearer '.$bearerToken;
+            }
+
+            $request = Http::withHeaders($headers)->timeout(5)->retry(2, 100);
 
             $response = $method === 'post'
                 ? $request->post($url, $data)

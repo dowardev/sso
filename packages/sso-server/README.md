@@ -33,6 +33,32 @@ protected $routeMiddleware = [
 ];
 ```
 
+## Role resolution over a service channel
+
+The SSO binds the access token it mints from a DPoP-bound refresh token to the
+client's DPoP key (`cnf.jkt`), so such a token can only be replayed by the browser
+that obtained it. A backend that receives one cannot use it to ask the SSO for the
+user's roles: the DPoP private key lives in the browser, and the proof's `htu` has
+to match the SSO's `/me` URI.
+
+Give the consumer its own client registration and the role lookup runs over a
+service channel instead:
+
+```bash
+SSO_CLIENT_ID=my-backend
+SSO_CLIENT_SECRET=the-secret-of-the-confidential-client
+```
+
+The secret belongs to a confidential client whose `grant_types` allow
+`client_credentials`. With it configured, the resolver asks the SSO for a
+`client_credentials` token — cached until shortly before it expires — and reads
+the roles from `GET /api/users/{sub}/roles`. The user's own token never leaves
+the backend.
+
+Without `SSO_CLIENT_SECRET` the resolver keeps its previous behaviour and
+forwards the user's token to `GET /api/me`. A consumer whose tokens are not
+DPoP-bound keeps working unchanged.
+
 ## Basic usage
 
 ```php

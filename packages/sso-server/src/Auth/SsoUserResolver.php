@@ -12,10 +12,20 @@ use Illuminate\Support\Facades\Log;
 
 class SsoUserResolver
 {
+    private readonly SsoServiceTokenProvider $serviceTokenProvider;
+
+    /**
+     * The service token provider is optional so a consumer that builds this
+     * resolver by hand keeps working: without a provider the resolver has no
+     * service credential and stays on the legacy `/me` path.
+     */
     public function __construct(
         private readonly SsoConfig $config,
         private readonly SsoHttpClient $httpClient,
-    ) {}
+        ?SsoServiceTokenProvider $serviceTokenProvider = null,
+    ) {
+        $this->serviceTokenProvider = $serviceTokenProvider ?? new SsoServiceTokenProvider($config, $httpClient);
+    }
 
     public function resolve(string $userId, string $token): array
     {
@@ -25,12 +35,12 @@ class SsoUserResolver
         }
 
         try {
-            $userData = $this->httpClient->get('/me', $token);
+            $roles = $this->fetchRoles($userId, $token);
 
-            if ($userData && isset($userData['roles'])) {
-                $this->cacheRoles($userId, $userData['roles']);
+            if ($roles !== null) {
+                $this->cacheRoles($userId, $roles);
 
-                return $userData['roles'];
+                return $roles;
             }
         } catch (SsoUserResolveException $e) {
             Log::warning('SSO user resolution failed: '.$e->getMessage());
@@ -47,6 +57,46 @@ class SsoUserResolver
         }
 
         throw SsoUserResolveException::noRolesAvailable($userId);
+    }
+
+    /**
+     * Read the roles of a user over the channel this consumer can use.
+     *
+     * The service channel comes first: the user's own access token can be
+     * DPoP-bound, and a DPoP-bound token can never be replayed against the
+     * SSO from a server, because the proof needs the browser-held key. The
+     * `/me` call stays as the fallback for a consumer without a service
+     * credential, and for a service channel that is temporarily unavailable.
+     */
+    private function fetchRoles(string $userId, string $token): ?array
+    {
+        $serviceToken = $this->serviceTokenProvider->token();
+
+        if ($serviceToken !== null) {
+            $data = $this->httpClient->get('/users/'.rawurlencode($userId).'/roles', $serviceToken);
+
+            if ($this->hasRoles($data)) {
+                return $data['roles'];
+            }
+
+            Log::warning("SSO service role lookup failed for user {$userId}, falling back to the user channel");
+        }
+
+        $userData = $this->httpClient->get('/me', $token);
+
+        if ($this->hasRoles($userData)) {
+            return $userData['roles'];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $data
+     */
+    private function hasRoles(?array $data): bool
+    {
+        return $data !== null && isset($data['roles']) && is_array($data['roles']);
     }
 
     private function cacheRoles(string $userId, array $roles): void
