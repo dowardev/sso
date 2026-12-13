@@ -347,6 +347,38 @@ class SsoUserResolverTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_it_keeps_a_service_token_cached_around_the_expiry_skew(): void
+    {
+        $this->configure('machine-app', 'service-secret');
+
+        Carbon::setTestNow('2026-01-01 00:00:00');
+
+        Http::fake([
+            self::SSO_URL.'/oauth/token' => Http::response([
+                'token' => $this->jwtWithExpiry(now()->addSeconds(90)->timestamp),
+                'expires_in' => 3600,
+            ], 200),
+            self::SSO_URL.'/users/42/roles' => Http::response(['roles' => $this->adminRoles()], 200),
+        ]);
+
+        $this->resolver()->resolve('42', 'user-token');
+
+        Cache::forget('sso_user_roles:42');
+
+        Carbon::setTestNow(now()->addSeconds(40));
+
+        $this->resolver()->resolve('42', 'user-token');
+
+        $tokenCalls = Http::recorded()
+            ->filter(fn (array $pair) => str_contains($pair[0]->url(), '/oauth/token'));
+
+        // A token that lives 90 seconds is cached for a good part of its
+        // life: the expiry skew cannot leave it with a cache of seconds.
+        $this->assertCount(1, $tokenCalls);
+
+        Carbon::setTestNow();
+    }
+
     private function jwtWithExpiry(int $exp): string
     {
         $encode = fn (string $value) => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');

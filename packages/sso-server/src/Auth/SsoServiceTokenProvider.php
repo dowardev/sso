@@ -131,13 +131,12 @@ class SsoServiceTokenProvider
             $expiresIn = min($expiresIn, $fromToken);
         }
 
-        $ttl = $expiresIn - self::EXPIRY_SKEW_SECONDS;
+        // The skew only applies to a token that outlives it comfortably;
+        // a shorter one is never cached for less than half of its life, so
+        // the cache has no cliff right above the skew.
+        $ttl = max($expiresIn - self::EXPIRY_SKEW_SECONDS, intdiv($expiresIn, 2));
 
-        if ($ttl < 1) {
-            $ttl = max(1, intdiv($expiresIn, 2));
-        }
-
-        return $ttl;
+        return max(1, $ttl);
     }
 
     /**
