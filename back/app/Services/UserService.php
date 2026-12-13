@@ -128,6 +128,24 @@ class UserService
         })->toArray();
     }
 
+    /**
+     * The role shape the SSO publishes to its consumers.
+     *
+     * `/me` and the service endpoint answer the same keys, so a consumer that
+     * reads one reads the other. `slug` and `name` are what
+     * `packages/sso-server` matches on to answer `hasRole()` and `isAdmin()`.
+     */
+    public function getUserRolesForAuth(User $user): array
+    {
+        return $user->roles->map(fn ($role) => [
+            'id' => $role->id,
+            'name' => $role->name,
+            'slug' => $role->slug,
+            'description' => $role->description,
+            'is_protected' => $role->is_protected,
+        ])->values()->toArray();
+    }
+
     public function updateUserRoles(User $user, array $roles): array
     {
         $user->roles()->detach();

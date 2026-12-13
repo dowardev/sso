@@ -5,6 +5,7 @@
 namespace Dowardev\SsoServer;
 
 use Dowardev\SsoServer\Auth\RoleChecker;
+use Dowardev\SsoServer\Auth\SsoServiceTokenProvider;
 use Dowardev\SsoServer\Auth\SsoUserResolver;
 use Dowardev\SsoServer\Client\SsoServerClient;
 use Dowardev\SsoServer\Dpop\DpopVerifier;
@@ -43,6 +44,7 @@ class SsoServerServiceProvider extends ServiceProvider
         $this->app->singleton(ReplayProtection::class);
         $this->app->singleton(DpopVerifier::class);
         $this->app->singleton(SsoHttpClient::class);
+        $this->app->singleton(SsoServiceTokenProvider::class);
         $this->app->singleton(SsoUserResolver::class);
         $this->app->singleton(RoleChecker::class);
 

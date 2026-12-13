@@ -17,7 +17,7 @@ class SsoUserResolveException extends RuntimeException
     public static function noRolesAvailable(string $userId): self
     {
         return new self(
-            "Cannot resolve roles for user {$userId}: SSO /me failed and no stale cache available"
+            "Cannot resolve roles for user {$userId}: the SSO service channel failed and no stale cache available"
         );
     }
 }

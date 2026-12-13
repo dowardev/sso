@@ -28,6 +28,7 @@ class SsoConfig
         public readonly string $clientId = '1',
         public readonly array $roleMappings = [],
         public readonly array $dpopAllowedAlgs = self::DEFAULT_DPOP_ALLOWED_ALGS,
+        public readonly ?string $clientSecret = null,
     ) {}
 
     public static function fromConfig(): self
@@ -45,6 +46,14 @@ class SsoConfig
             ? array_values(array_unique(array_map('strval', $configured)))
             : self::DEFAULT_DPOP_ALLOWED_ALGS;
 
+        // The service credential is read at runtime, not only from the config
+        // file: `config:cache` freezes any `env()` call inside a config file
+        // to the value it had when the cache was built.
+        $clientSecret = config('sso.client_secret');
+        if ($clientSecret === null || $clientSecret === '') {
+            $clientSecret = env('SSO_CLIENT_SECRET');
+        }
+
         return new self(
             ssoUrl: rtrim(config('sso.sso_url', env('SSO_URL', 'http://localhost:8001/api')), '/'),
             jwtIssuer: config('sso.jwt_issuer', env('SSO_JWT_ISSUER', 'http://localhost:8001')),
@@ -55,6 +64,7 @@ class SsoConfig
             clientId: $clientId,
             roleMappings: config('sso.role_mappings', []),
             dpopAllowedAlgs: $dpopAllowedAlgs,
+            clientSecret: $clientSecret === null ? null : (string) $clientSecret,
         );
     }
 }

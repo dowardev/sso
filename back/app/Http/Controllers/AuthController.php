@@ -19,6 +19,7 @@ use App\Services\PasskeyService;
 use App\Services\PasswordResetService;
 use App\Services\SessionService;
 use App\Services\TotpService;
+use App\Services\UserService;
 use App\Support\ApiError;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,7 +48,9 @@ class AuthController extends Controller
 
     private TotpService $totpService;
 
-    public function __construct(AuthService $authService, SessionService $sessionService, ActivityLogService $activityLogService, EmailVerificationService $emailVerificationService, PasswordResetService $passwordResetService, PasskeyService $passkeyService, TotpService $totpService)
+    private UserService $userService;
+
+    public function __construct(AuthService $authService, SessionService $sessionService, ActivityLogService $activityLogService, EmailVerificationService $emailVerificationService, PasswordResetService $passwordResetService, PasskeyService $passkeyService, TotpService $totpService, UserService $userService)
     {
         $this->authService = $authService;
         $this->sessionService = $sessionService;
@@ -56,6 +59,7 @@ class AuthController extends Controller
         $this->passwordResetService = $passwordResetService;
         $this->passkeyService = $passkeyService;
         $this->totpService = $totpService;
+        $this->userService = $userService;
     }
 
     /**
@@ -831,13 +835,7 @@ class AuthController extends Controller
             'name' => $user->name,
             'user' => $user->user,
             'email' => $user->email,
-            'roles' => $user->roles->map(fn ($role) => [
-                'id' => $role->id,
-                'name' => $role->name,
-                'slug' => $role->slug,
-                'description' => $role->description,
-                'is_protected' => $role->is_protected,
-            ]),
+            'roles' => $this->userService->getUserRolesForAuth($user),
         ]);
     }
 
