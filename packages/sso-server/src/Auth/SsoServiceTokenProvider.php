@@ -117,6 +117,10 @@ class SsoServiceTokenProvider
      *
      * The `exp` claim of the token is authoritative: the `expires_in` of the
      * response can overstate the real lifetime of an issued token.
+     *
+     * A token that lives less than the expiry skew is cached for half of
+     * its life: subtracting the whole skew would collapse its cache to a
+     * second and turn every role lookup into a token exchange.
      */
     private function ttl(array $response, ?string $token): int
     {
@@ -127,7 +131,13 @@ class SsoServiceTokenProvider
             $expiresIn = min($expiresIn, $fromToken);
         }
 
-        return max(1, $expiresIn - self::EXPIRY_SKEW_SECONDS);
+        $ttl = $expiresIn - self::EXPIRY_SKEW_SECONDS;
+
+        if ($ttl < 1) {
+            $ttl = max(1, intdiv($expiresIn, 2));
+        }
+
+        return $ttl;
     }
 
     /**
