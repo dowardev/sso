@@ -55,9 +55,12 @@ The secret belongs to a confidential client whose `grant_types` allow
 the roles from `GET /api/users/{sub}/roles`. The user's own token never leaves
 the backend.
 
-Without `SSO_CLIENT_SECRET` the resolver keeps its previous behaviour and
-forwards the user's token to `GET /api/me`. A consumer whose tokens are not
-DPoP-bound keeps working unchanged.
+Without `SSO_CLIENT_SECRET` the resolver cannot resolve roles at all: it throws
+`SsoConfigurationException` naming the missing credential. There is no fallback
+that forwards the user's token to `GET /api/me`, because that call is exactly
+the one that fails for a DPoP-bound token. A consumer that resolves roles must
+register a confidential client with the `client_credentials` grant and
+configure its secret before it serves traffic.
 
 ## Basic usage
 

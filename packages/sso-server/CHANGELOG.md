@@ -7,14 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING: role resolution runs over the service channel only**: a consumer that resolves roles needs a confidential client whose `grant_types` allow `client_credentials`, and its secret in `SSO_CLIENT_SECRET`. The fallback that forwarded the user's own access token to `GET /api/me` is removed: that call is exactly the one that fails for a DPoP-bound token, so keeping it only made the failure silent. A consumer without a credential now gets `SsoConfigurationException`, naming the missing secret, instead of a lookup that cannot succeed.
+    - `src/Exceptions/SsoConfigurationException.php` (new) — reports the missing service credential as a deployment fault, not as a transient outage, so it is never answered with a stale cache.
+    - `src/Auth/SsoServiceTokenProvider.php` — `token()` throws that exception when no credential is configured; a failed exchange still returns `null`, which is a transient condition the resolver handles with the stale cache.
+    - `src/Auth/SsoUserResolver.php` — the `/me` fallback is gone; `resolve()` keeps its signature, so existing call sites keep working, but the user token it receives is ignored.
+
 ### Fixed
 
-- **Roles can be resolved when the user's access token is DPoP-bound**: the resolver forwarded the user's token to the SSO's `/me`, but the SSO binds the access token it mints from a DPoP-bound refresh token to the client's DPoP key (`cnf.jkt`) and refuses a request that carries no proof — and the DPoP private key only exists in the browser that obtained the token. Every backend that vendored this package answered `500 sso_resolve_failed` for authenticated requests. With a client secret configured, the resolver now asks the SSO for a `client_credentials` token and reads the roles from the SSO's service endpoint with it, so the user's token never leaves the backend. Without a secret the previous `/me` path is unchanged, and the DPoP verification of the incoming user request is untouched.
+- **Roles can be resolved when the user's access token is DPoP-bound**: the resolver forwarded the user's token to the SSO's `/me`, but the SSO binds the access token it mints from a DPoP-bound refresh token to the client's DPoP key (`cnf.jkt`) and refuses a request that carries no proof — and the DPoP private key only exists in the browser that obtained the token. Every backend that vendored this package answered `500 sso_resolve_failed` for authenticated requests. With a client secret configured, the resolver now asks the SSO for a `client_credentials` token and reads the roles from the SSO's service endpoint with it, so the user's token never leaves the backend. Without a secret the lookup fails with a configuration error, and the DPoP verification of the incoming user request is untouched.
     - `src/Auth/SsoServiceTokenProvider.php` (new) — exchanges the configured secret for a service token and caches it until shortly before it expires; the lifetime follows the `exp` claim of the token itself, and a token the SSO refuses is dropped and exchanged again.
-    - `src/Auth/SsoUserResolver.php` — the service channel comes first; the `/me` call stays as the fallback for a consumer without a service credential, and a refused service token is replaced before the fallback runs.
+    - `src/Auth/SsoUserResolver.php` — the service channel comes first; a refused service token is replaced before the lookup is given up.
     - `src/Http/SsoHttpClient.php` — `postForToken()` posts without an `Authorization` header: the token exchange is the request that obtains a bearer token. The status of the last request is exposed so a refused credential can be told apart from a request that found nothing.
     - `src/Types/SsoConfig.php`, `config/sso.php` — the `client_secret` configuration, read from `SSO_CLIENT_SECRET`.
-    - `tests/SsoUserResolverTest.php` (new) — covers the service call, the token exchange, the fallback and the stale cache.
+    - `tests/SsoUserResolverTest.php` (new) — covers the service call, the token exchange, the missing credential, the refusals and the stale cache.
 
 ## [0.2.1] - 2026-10-25
 
