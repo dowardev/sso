@@ -8,6 +8,7 @@ use App\Models\SsoClient;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class ApiErrorContractTest extends TestCase
@@ -20,7 +21,7 @@ class ApiErrorContractTest extends TestCase
         $this->seed(RoleSeeder::class);
     }
 
-    /** @test */
+    #[Test]
     public function validation_failure_on_register_with_unknown_client_id_returns_error_details_with_client_not_registered_code(): void
     {
         $response = $this->postJson('/api/register', [
@@ -51,7 +52,7 @@ class ApiErrorContractTest extends TestCase
         $this->assertArrayNotHasKey('params', $detail); // exists rule has no min/max/date params
     }
 
-    /** @test */
+    #[Test]
     public function validation_failure_on_register_with_missing_required_field_returns_validation_required_code(): void
     {
         $response = $this->postJson('/api/register', [
@@ -73,7 +74,7 @@ class ApiErrorContractTest extends TestCase
         $this->assertIsString($detail['message']);
     }
 
-    /** @test */
+    #[Test]
     public function validation_failure_on_password_regex_returns_validation_password_complex_code(): void
     {
         $response = $this->postJson('/api/register', [
@@ -95,7 +96,7 @@ class ApiErrorContractTest extends TestCase
         $this->assertIsString($detail['message']);
     }
 
-    /** @test */
+    #[Test]
     public function validation_failure_on_min_rule_includes_params_in_error_details(): void
     {
         $response = $this->postJson('/api/register', [
@@ -117,7 +118,7 @@ class ApiErrorContractTest extends TestCase
         $this->assertEquals(12, $passwordDetail['params']['min']);
     }
 
-    /** @test */
+    #[Test]
     public function auth_failure_wrong_credentials_returns_auth_invalid_credentials_code(): void
     {
         User::factory()->create([
@@ -138,7 +139,7 @@ class ApiErrorContractTest extends TestCase
         $this->assertArrayHasKey('message', $json);
     }
 
-    /** @test */
+    #[Test]
     public function unauthenticated_request_to_protected_endpoint_returns_auth_token_missing_code(): void
     {
         $response = $this->getJson('/api/me');
@@ -150,7 +151,7 @@ class ApiErrorContractTest extends TestCase
         $this->assertArrayHasKey('message', $json);
     }
 
-    /** @test */
+    #[Test]
     public function oauth_token_endpoint_with_unknown_client_id_keeps_the_existing_contract_and_adds_the_code(): void
     {
         // Request token with an unknown client: the endpoint keeps its existing
@@ -171,7 +172,7 @@ class ApiErrorContractTest extends TestCase
         $this->assertEquals('client_id', $json['error_details']['client_id'][0]['field']);
     }
 
-    /** @test */
+    #[Test]
     public function oauth_token_endpoint_with_disabled_client_returns_code_without_changing_the_shape(): void
     {
         SsoClient::create([
@@ -198,7 +199,7 @@ class ApiErrorContractTest extends TestCase
         $this->assertEquals('client.not_registered', $json['code']);
     }
 
-    /** @test */
+    #[Test]
     public function throttled_login_returns_auth_too_many_attempts_code(): void
     {
         // Make 4 failed login attempts to trigger lockout
@@ -222,7 +223,7 @@ class ApiErrorContractTest extends TestCase
         $this->assertArrayHasKey('message', $json);
     }
 
-    /** @test */
+    #[Test]
     public function rejected_input_leaves_stored_data_unchanged(): void
     {
         // Ensure no user is created from failed validation
