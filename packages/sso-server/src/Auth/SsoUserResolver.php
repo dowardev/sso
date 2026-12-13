@@ -4,6 +4,7 @@
 
 namespace Dowardev\SsoServer\Auth;
 
+use Dowardev\SsoServer\Exceptions\SsoConfigurationException;
 use Dowardev\SsoServer\Exceptions\SsoUserResolveException;
 use Dowardev\SsoServer\Http\SsoHttpClient;
 use Dowardev\SsoServer\Types\SsoConfig;
@@ -16,8 +17,8 @@ class SsoUserResolver
 
     /**
      * The service token provider is optional so a consumer that builds this
-     * resolver by hand keeps working: without a provider the resolver has no
-     * service credential and stays on the legacy `/me` path.
+     * resolver by hand keeps working: without a provider the resolver builds
+     * one from its own configuration.
      */
     public function __construct(
         private readonly SsoConfig $config,
@@ -27,6 +28,14 @@ class SsoUserResolver
         $this->serviceTokenProvider = $serviceTokenProvider ?? new SsoServiceTokenProvider($config, $httpClient);
     }
 
+    /**
+     * Resolve the roles of a user over the service channel.
+     *
+     * The user's access token is not used: it can be DPoP-bound, and a
+     * DPoP-bound token can never be replayed against the SSO from a server,
+     * because the proof needs the browser-held key. The argument stays in
+     * the signature so existing call sites keep working, but it is ignored.
+     */
     public function resolve(string $userId, string $token): array
     {
         $cached = $this->getCachedRoles($userId);
@@ -35,13 +44,17 @@ class SsoUserResolver
         }
 
         try {
-            $roles = $this->fetchRoles($userId, $token);
+            $roles = $this->fetchRoles($userId);
 
             if ($roles !== null) {
                 $this->cacheRoles($userId, $roles);
 
                 return $roles;
             }
+        } catch (SsoConfigurationException $e) {
+            // A missing service credential is a deployment fault, not a
+            // transient outage: it must not be answered with a stale cache.
+            throw $e;
         } catch (SsoUserResolveException $e) {
             Log::warning('SSO user resolution failed: '.$e->getMessage());
             throw $e;
@@ -60,55 +73,53 @@ class SsoUserResolver
     }
 
     /**
-     * Read the roles of a user over the channel this consumer can use.
+     * Read the roles of a user over the service channel.
      *
-     * The service channel comes first: the user's own access token can be
-     * DPoP-bound, and a DPoP-bound token can never be replayed against the
-     * SSO from a server, because the proof needs the browser-held key. The
-     * `/me` call stays as the fallback for a consumer without a service
-     * credential, and for a service channel that is temporarily unavailable.
+     * The service channel is the only channel: the user's own access token
+     * cannot be used for this lookup, so there is nothing to fall back to.
+     * A refused service token is replaced once before the lookup is given
+     * up, and the caller decides what to do with the failure.
      */
-    private function fetchRoles(string $userId, string $token): ?array
+    private function fetchRoles(string $userId): ?array
     {
+        $path = '/users/'.rawurlencode($userId).'/roles';
+
         $serviceToken = $this->serviceTokenProvider->token();
 
-        if ($serviceToken !== null) {
-            $path = '/users/'.rawurlencode($userId).'/roles';
-            $data = $this->httpClient->get($path, $serviceToken);
+        if ($serviceToken === null) {
+            Log::warning("SSO service token is unavailable for user {$userId}");
 
-            if ($this->hasRoles($data)) {
-                return $data['roles'];
-            }
+            return null;
+        }
 
-            if (in_array($this->httpClient->lastStatus(), [401, 403], true)) {
-                // The SSO refused the cached token: it can be invalidated
-                // after it was issued, so drop it and exchange a fresh one
-                // before giving the request up.
-                $this->serviceTokenProvider->forget();
+        $data = $this->httpClient->get($path, $serviceToken);
 
-                $freshToken = $this->serviceTokenProvider->token();
+        if ($this->hasRoles($data)) {
+            return $data['roles'];
+        }
 
-                if ($freshToken !== null) {
-                    $data = $this->httpClient->get($path, $freshToken);
+        if (in_array($this->httpClient->lastStatus(), [401, 403], true)) {
+            // The SSO refused the cached token: it can be invalidated
+            // after it was issued, so drop it and exchange a fresh one
+            // before giving the request up.
+            $this->serviceTokenProvider->forget();
 
-                    if ($this->hasRoles($data)) {
-                        return $data['roles'];
-                    }
+            $freshToken = $this->serviceTokenProvider->token();
 
-                    if (in_array($this->httpClient->lastStatus(), [401, 403], true)) {
-                        $this->serviceTokenProvider->forget();
-                    }
+            if ($freshToken !== null) {
+                $data = $this->httpClient->get($path, $freshToken);
+
+                if ($this->hasRoles($data)) {
+                    return $data['roles'];
+                }
+
+                if (in_array($this->httpClient->lastStatus(), [401, 403], true)) {
+                    $this->serviceTokenProvider->forget();
                 }
             }
-
-            Log::warning("SSO service role lookup failed for user {$userId}, falling back to the user channel");
         }
 
-        $userData = $this->httpClient->get('/me', $token);
-
-        if ($this->hasRoles($userData)) {
-            return $userData['roles'];
-        }
+        Log::warning("SSO service role lookup failed for user {$userId}");
 
         return null;
     }

@@ -7,6 +7,7 @@ namespace Dowardev\SsoServer\Tests;
 use Carbon\Carbon;
 use Dowardev\SsoServer\Auth\SsoServiceTokenProvider;
 use Dowardev\SsoServer\Auth\SsoUserResolver;
+use Dowardev\SsoServer\Exceptions\SsoConfigurationException;
 use Dowardev\SsoServer\Exceptions\SsoUserResolveException;
 use Dowardev\SsoServer\Http\SsoHttpClient;
 use Dowardev\SsoServer\Types\SsoConfig;
@@ -24,8 +25,9 @@ use Illuminate\Support\Facades\Http;
  * `client_credentials` token and reads the roles from the service endpoint
  * with that token; the user's own token never leaves the backend.
  *
- * Without a client credential the resolver keeps the legacy `/me` call, so a
- * consumer that does not configure the secret behaves exactly as before.
+ * The service channel is the only channel: there is no legacy `/me` path to
+ * fall back to. A consumer without a service credential cannot resolve roles
+ * and gets a configuration error instead of a silent fallback.
  */
 class SsoUserResolverTest extends TestCase
 {
@@ -136,7 +138,7 @@ class SsoUserResolverTest extends TestCase
         $this->assertCount(1, $tokenCalls);
     }
 
-    public function test_it_falls_back_to_the_me_endpoint_when_no_credential_is_configured(): void
+    public function test_it_refuses_to_resolve_roles_without_a_service_credential(): void
     {
         $this->configure('machine-app', null);
 
@@ -144,18 +146,20 @@ class SsoUserResolverTest extends TestCase
             self::SSO_URL.'/me*' => Http::response(['roles' => [['slug' => 'editor']]], 200),
         ]);
 
-        $roles = $this->resolver()->resolve('42', 'user-token');
+        $exception = null;
 
-        $this->assertSame('editor', $roles[0]['slug']);
+        try {
+            $this->resolver()->resolve('42', 'user-token');
+        } catch (\Throwable $e) {
+            $exception = $e;
+        }
 
-        Http::assertSent(function ($request) {
-            return str_contains($request->url(), '/me')
-                && $request->hasHeader('Authorization', 'Bearer user-token');
-        });
+        $this->assertInstanceOf(SsoConfigurationException::class, $exception);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/me'));
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/oauth/token'));
     }
 
-    public function test_it_falls_back_to_the_me_endpoint_when_the_service_channel_fails(): void
+    public function test_it_never_falls_back_to_the_me_endpoint_when_the_service_channel_fails(): void
     {
         $this->configure('machine-app', 'service-secret');
 
@@ -164,9 +168,16 @@ class SsoUserResolverTest extends TestCase
             self::SSO_URL.'/me*' => Http::response(['roles' => [['slug' => 'editor']]], 200),
         ]);
 
-        $roles = $this->resolver()->resolve('42', 'user-token');
+        $exception = null;
 
-        $this->assertSame('editor', $roles[0]['slug']);
+        try {
+            $this->resolver()->resolve('42', 'user-token');
+        } catch (\Throwable $e) {
+            $exception = $e;
+        }
+
+        $this->assertInstanceOf(SsoUserResolveException::class, $exception);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/me'));
     }
 
     public function test_it_throws_when_no_channel_can_resolve_the_roles(): void
@@ -193,7 +204,6 @@ class SsoUserResolverTest extends TestCase
         Http::fake([
             self::SSO_URL.'/oauth/token' => Http::response(['error' => 'invalid_client'], 401),
             self::SSO_URL.'/users/42/roles' => Http::response(['error' => 'unauthorized'], 401),
-            self::SSO_URL.'/me*' => Http::response(['error' => 'unauthorized'], 401),
         ]);
 
         $roles = $this->resolver()->resolve('42', 'user-token');
@@ -203,22 +213,23 @@ class SsoUserResolverTest extends TestCase
 
     public function test_a_manually_built_resolver_keeps_working(): void
     {
-        $this->configure('machine-app', null);
+        $this->configure('machine-app', 'service-secret');
 
         Http::fake([
-            self::SSO_URL.'/me*' => Http::response(['roles' => [['slug' => 'editor']]], 200),
+            self::SSO_URL.'/oauth/token' => Http::response(['token' => 'service-token', 'expires_in' => 3600], 200),
+            self::SSO_URL.'/users/42/roles' => Http::response(['roles' => $this->adminRoles()], 200),
         ]);
 
         // A consumer that builds the resolver by hand (before the service
         // channel existed) must keep working without the new argument.
         $resolver = new SsoUserResolver(
-            new SsoConfig(ssoUrl: self::SSO_URL, clientId: 'machine-app'),
+            new SsoConfig(ssoUrl: self::SSO_URL, clientId: 'machine-app', clientSecret: 'service-secret'),
             app(SsoHttpClient::class),
         );
 
         $roles = $resolver->resolve('42', 'user-token');
 
-        $this->assertSame('editor', $roles[0]['slug']);
+        $this->assertSame('admin', $roles[0]['slug']);
     }
 
     public function test_the_service_credential_is_read_from_the_configuration(): void

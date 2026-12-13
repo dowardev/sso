@@ -4,6 +4,7 @@
 
 namespace Dowardev\SsoServer\Auth;
 
+use Dowardev\SsoServer\Exceptions\SsoConfigurationException;
 use Dowardev\SsoServer\Http\SsoHttpClient;
 use Dowardev\SsoServer\Types\SsoConfig;
 use Illuminate\Support\Facades\Cache;
@@ -46,17 +47,25 @@ class SsoServiceTokenProvider
     }
 
     /**
-     * The service token of this consumer, or null when it has no credential.
+     * The service token of this consumer.
      *
-     * A null secret means this consumer holds no `client_credentials`
-     * registration: the resolver then keeps its legacy `/me` path.
+     * The service channel is mandatory: without a credential the consumer
+     * cannot resolve roles at all, so the missing credential is reported as
+     * a configuration fault instead of silently degrading.
+     *
+     * A null return means the SSO did not issue a token this time: the
+     * exchange failed because the SSO is unreachable or refused the
+     * credential. That is a transient condition and is handled by the
+     * caller.
+     *
+     * @throws SsoConfigurationException when no credential is configured
      */
     public function token(): ?string
     {
         $secret = $this->config->clientSecret;
 
         if ($secret === null || trim($secret) === '') {
-            return null;
+            throw SsoConfigurationException::missingServiceCredential($this->config->clientId);
         }
 
         $cached = Cache::get(self::CACHE_PREFIX.$this->config->clientId);
