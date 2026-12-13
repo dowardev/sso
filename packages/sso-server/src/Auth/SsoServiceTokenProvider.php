@@ -47,6 +47,24 @@ class SsoServiceTokenProvider
     }
 
     /**
+     * Fail when the service channel is not configured.
+     *
+     * The service channel is mandatory, so a missing credential is a
+     * deployment fault and not a transient condition. The check runs before
+     * the cached roles are served: a warm cache must not hide the fault.
+     *
+     * @throws SsoConfigurationException when no credential is configured
+     */
+    public function assertConfigured(): void
+    {
+        $secret = $this->config->clientSecret;
+
+        if ($secret === null || trim($secret) === '') {
+            throw SsoConfigurationException::missingServiceCredential($this->config->clientId);
+        }
+    }
+
+    /**
      * The service token of this consumer.
      *
      * The service channel is mandatory: without a credential the consumer
@@ -62,11 +80,9 @@ class SsoServiceTokenProvider
      */
     public function token(): ?string
     {
-        $secret = $this->config->clientSecret;
+        $this->assertConfigured();
 
-        if ($secret === null || trim($secret) === '') {
-            throw SsoConfigurationException::missingServiceCredential($this->config->clientId);
-        }
+        $secret = (string) $this->config->clientSecret;
 
         $cached = Cache::get(self::CACHE_PREFIX.$this->config->clientId);
         if (is_string($cached) && $cached !== '') {

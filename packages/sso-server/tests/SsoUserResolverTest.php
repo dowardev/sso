@@ -159,6 +159,21 @@ class SsoUserResolverTest extends TestCase
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/oauth/token'));
     }
 
+    public function test_it_reports_a_missing_credential_even_when_the_roles_are_cached(): void
+    {
+        $this->configure('machine-app', null);
+
+        // A warm cache must not hide a deployment fault: the credential is
+        // gone, so the resolver has to say so instead of serving roles it
+        // can no longer refresh.
+        Cache::put('sso_user_roles:42', [['slug' => 'editor']], 600);
+        Cache::put('sso_user_roles_stale:42', [['slug' => 'editor']], 3600);
+
+        $this->expectException(SsoConfigurationException::class);
+
+        $this->resolver()->resolve('42', 'user-token');
+    }
+
     public function test_it_never_falls_back_to_the_me_endpoint_when_the_service_channel_fails(): void
     {
         $this->configure('machine-app', 'service-secret');

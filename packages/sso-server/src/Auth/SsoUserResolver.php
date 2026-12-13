@@ -38,6 +38,11 @@ class SsoUserResolver
      */
     public function resolve(string $userId, string $token): array
     {
+        // The service channel is mandatory, so a missing credential is
+        // reported before anything else: a warm cache must not hide the
+        // deployment fault.
+        $this->serviceTokenProvider->assertConfigured();
+
         $cached = $this->getCachedRoles($userId);
         if ($cached !== null) {
             return $cached;
