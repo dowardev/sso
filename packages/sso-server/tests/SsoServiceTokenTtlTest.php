@@ -27,25 +27,20 @@ class SsoServiceTokenTtlTest extends TestCase
 
         $ttl = new ReflectionMethod(SsoServiceTokenProvider::class, 'ttl');
 
-        foreach ([1, 30, 60, 61, 90, 119, 120, 121, 3600] as $lifetime) {
+        // Every lifetime from one second to one hour, so the two rules are
+        // checked on the whole range and not on a few hand-picked cases.
+        for ($lifetime = 1; $lifetime <= 3600; $lifetime++) {
             $token = $this->jwtWithExpiry($lifetime);
 
             foreach ([3600, $lifetime, $lifetime * 10] as $expiresIn) {
                 $cached = (int) $ttl->invoke($provider, ['expires_in' => $expiresIn], $token);
 
-                $this->assertLessThanOrEqual(
-                    $lifetime,
-                    $cached,
-                    "the cached token must not outlive the real lifetime (lifetime {$lifetime}s, expires_in {$expiresIn}s)",
+                $this->assertTrue(
+                    $cached <= $lifetime
+                        && $cached >= intdiv($lifetime, 2)
+                        && $cached >= 1,
+                    "the cached lifetime must stay between half and all of the real lifetime of the token (lifetime {$lifetime}s, expires_in {$expiresIn}s, cached {$cached}s)",
                 );
-
-                $this->assertGreaterThanOrEqual(
-                    intdiv($lifetime, 2),
-                    $cached,
-                    "the cached token must keep half of its real lifetime (lifetime {$lifetime}s, expires_in {$expiresIn}s)",
-                );
-
-                $this->assertGreaterThanOrEqual(1, $cached);
             }
         }
 
