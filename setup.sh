@@ -209,7 +209,7 @@ check_prereqs() {
     CURRENT_STEP=$((CURRENT_STEP + 1))
     log_info "Step $CURRENT_STEP: Checking prerequisites..."
 
-    require_cmd php "Install PHP 8.2+ (e.g., apt install php8.2-cli)"
+    require_cmd php "Install PHP 8.3+ (e.g., apt install php8.3-cli)"
     require_cmd composer "Install Composer (https://getcomposer.org)"
     require_cmd openssl "Install OpenSSL (e.g., apt install openssl)"
 
@@ -218,9 +218,9 @@ check_prereqs() {
     if ! echo "$php_ver" | grep -qE '^[0-9]+\.[0-9]+'; then
         log_warn "Could not determine PHP version, assuming compatible"
     else
-        local min_ver="8.2.0"
+        local min_ver="8.3.0"
         if ! printf '%s\n' "$php_ver" "$min_ver" | sort -V | head -1 | grep -qF "$min_ver"; then
-            log_error "PHP 8.2+ required, found $php_ver"
+            log_error "PHP 8.3+ required, found $php_ver"
             exit 2
         fi
         log_ok "PHP $php_ver"

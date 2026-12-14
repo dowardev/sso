@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `app/Services/UserService.php` — `getUserRolesForAuth()` is the single mapper of the role shape and is shared with `/me`.
     - `tests/Feature/ServiceRoleResolutionTest.php` (new) — covers the service call, the refusals and the unchanged `/me` shape.
 
+### Changed
+
+- **The backend test suite runs on PHPUnit 12 and the project requires PHP 8.3**: `phpunit/phpunit` moves from `^11.5` to `^12.5.48` and the root `php` requirement from `^8.2` to `^8.3`, so Composer resolves a test runner the declared runtime can actually execute.
+    - `composer.json` — the root `php` requirement and the PHPUnit constraint.
+    - `composer.lock` — the resolved test toolchain.
+    - `setup.sh` — the prerequisite check now requires PHP 8.3.
+    - `README.md`, `AGENTS.md`, `deploy.md` — the documented requirement.
+- **The API contract tests carry their metadata as an attribute**: PHPUnit 12 removes the doc-comment metadata (`@test`), so the 18 test methods of the two contract classes move to the `#[Test]` attribute. Without the migration those classes load with no test at all and the suite reports green while the contract stays unpinned.
+    - `tests/Feature/ApiErrorContractTest.php` — 10 methods.
+    - `tests/Feature/ApiEnglishMessagesTest.php` — 8 methods.
+
 ## [v0.38.0] - 2026-11-23
 
 ### Added

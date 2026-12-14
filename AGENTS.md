@@ -3,7 +3,7 @@
 ## Project Structure
 
 Monorepo with workspaces:
-- `back/` — Laravel 12 backend (PHP 8.2+)
+- `back/` — Laravel 12 backend (PHP 8.3+)
 - `front/` — Ionic Vue 8 frontend (Node.js, pnpm)
 - `packages/sso-client/` — TS library `@dowardev/sso-client` (OAuth2 PKCE + DPoP + axios)
 - `packages/sso-server/` — PHP library `dowardev/sso-server` (Laravel, DPoP verification)
