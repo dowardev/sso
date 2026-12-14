@@ -41,7 +41,7 @@
     "@simplewebauthn/typescript-types": "^8.3.4",
     "@types/qrcode": "^1.5.6",
     "@types/ua-parser-js": "^0.7.39",
-    "@vitejs/plugin-legacy": "^5.0.0",
+    "@vitejs/plugin-legacy": "^8.2.5",
     "@vitejs/plugin-vue": "^4.0.0",
     "@vitest/coverage-v8": "^0.34.6",
     "@vue/test-utils": "^2.3.0",
