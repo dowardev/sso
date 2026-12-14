@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `src/Exceptions/SsoConfigurationException.php` (new) — reports the missing service credential as a deployment fault, not as a transient outage, so it is never answered with a stale cache.
     - `src/Auth/SsoServiceTokenProvider.php` — `token()` throws that exception when no credential is configured; a failed exchange still returns `null`, which is a transient condition the resolver handles with the stale cache.
     - `src/Auth/SsoUserResolver.php` — the `/me` fallback is gone; `resolve()` keeps its signature, so existing call sites keep working, but the user token it receives is ignored.
+- **The development lock of the package no longer carries security advisories**: the package's development environment was pinned to Laravel 11 by `orchestra/testbench ^9.0`, and `minimum-stability: dev` let an `11.x-dev` branch into the committed lock. Fourteen packages of that lock reported advisories, among them `laravel/framework`, `guzzlehttp/guzzle`, `league/commonmark` and `nesbot/carbon`. The harness now targets Laravel 12 and the lock is regenerated: `composer audit --locked` reports no advisories.
+    - `composer.json` — `orchestra/testbench` `^9.0` → `^10.0` (Laravel 12) and `laravel/pint` `^1.30` → `^1.32.2` (the advisory is fixed in 1.32.2).
+    - `composer.lock` — `laravel/framework` `11.x-dev` → `v12.77.0`, `guzzlehttp/guzzle` 7.14.2 → 7.18.0, `guzzlehttp/psr7` 2.12.5 → 2.13.7, `league/commonmark` 2.8.3 → 2.10.12, `nesbot/carbon` 3.13.1 → 3.15.2, `lcobucci/jwt` 5.6.0 → 5.7.0, `league/flysystem` 3.35.2 → 3.36.0, `laravel/pint` 1.30.1 → 1.32.3, `symfony/*` 7.4.14 → 7.4.26. No dev branch remains in the lock.
+    - The published contract is unchanged: `php` stays `^8.2` and `laravel/framework` stays `^11.0 || ^12.0 || ^13.0`, so a consumer installs the same requirements as before.
 
 ### Fixed
 
