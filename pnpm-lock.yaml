@@ -52,10 +52,10 @@ importers:
         version: 8.0.2(@capacitor/core@8.3.0)
       '@ionic/vue':
         specifier: ^8.0.0
-        version: 8.8.13(@stencil/core@4.43.5)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
+        version: 8.8.13(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
       '@ionic/vue-router':
-        specifier: ^8.0.0
-        version: 8.8.13(@stencil/core@4.43.5)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
+        specifier: ^9.1.0
+        version: 9.1.0(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
       '@scure/bip39':
         specifier: ^2.4.0
         version: 2.4.0
@@ -1120,6 +1120,10 @@ packages:
     resolution: {integrity: sha512-f09pRxmOLxPvLeCK9kTTBiByaPeCrApwABAwkqeax08e1b4kDSyXD1nMGDT6ChTvUGxyt4/cPxLsEP68ku4+HQ==}
     engines: {node: '>= 16'}
 
+  '@ionic/core@9.1.0':
+    resolution: {integrity: sha512-t7VoXRxq8hZuQIANISkusHI8i8XKsBs9eE79V50coX6IkiWUhHB5V8iUappTniBYFll0EZ3iM6ebGCANSrnYbA==}
+    engines: {node: '>= 16'}
+
   '@ionic/utils-array@2.1.6':
     resolution: {integrity: sha512-0JZ1Zkp3wURnv8oq6Qt7fMPo5MpjbLoUoa9Bu2Q4PJuSDWM8H8gwF3dQO7VTeUj3/0o1IB1wGkFWZZYgUXZMUg==}
     engines: {node: '>=16.0.0'}
@@ -1148,11 +1152,14 @@ packages:
     resolution: {integrity: sha512-3cKScz9Jx2/Pr9ijj1OzGlBDfcmx7OMVBt4+P1uRR0SSW4cm1/y3Mo4OY3lfkuaYifMNBW8Wz6lQHbs1bihr7A==}
     engines: {node: '>=16.0.0'}
 
-  '@ionic/vue-router@8.8.13':
-    resolution: {integrity: sha512-d5hN8XdZIrG47cLT9UdvqKvkQbxlhbnenKA7tqi2ROo0WTyqcnCQ9V+qSTK9elSMbvdQZrzSgYO6GGxLHnOdOw==}
+  '@ionic/vue-router@9.1.0':
+    resolution: {integrity: sha512-DbIyeZaoAL1KLv5krS5Lf0K8+fkv5dQbVsKBJSd6+CP7B1gz9KdRgg121GGV9drg2b+yWYZCgoQ0/IFulcELCg==}
 
   '@ionic/vue@8.8.13':
     resolution: {integrity: sha512-PgpuoQInVBAmBwn12Wg7nvZ471khG++3UGlEsOAFZ6D6BFEvv8OMz90MTE5j6gnT//lzP2GIs/msG+LS8FV5vQ==}
+
+  '@ionic/vue@9.1.0':
+    resolution: {integrity: sha512-6wYrs0MpJEAKS0n2eVj6fdc3/lkiz1rukNNQDr29xiiXMc15D1GoWb0x2T+NVeqOh0uAy1f4WkW9+PRtBMdVRA==}
 
   '@isaacs/cliui@8.0.2':
     resolution: {integrity: sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==}
@@ -1660,12 +1667,29 @@ packages:
     engines: {node: '>=16.0.0', npm: '>=7.10.0'}
     hasBin: true
 
+  '@stencil/core@4.45.6':
+    resolution: {integrity: sha512-nmg+4zTPOc691c4+ZJvjuGBghGWLS98H23CtHWrry9tWWhCzXIsXnB3qwNB3Mr1xJcTDNiWitMclW7jxD7H1+g==}
+    engines: {node: '>=16.0.0', npm: '>=7.10.0'}
+    hasBin: true
+
   '@stencil/vue-output-target@0.10.7':
     resolution: {integrity: sha512-IYxDe+SLCkwhwsWRdynE31rTK1zN3hVwwojQ/V9lrN8Gnx4PTvrUQHiRno9jFo1dk+EaBZWX9gZSmXta0ZaZew==}
     peerDependencies:
       '@stencil/core': '>=2.0.0 || >=3 || >= 4.0.0-beta.0 || >= 4.0.0'
       vue: ^3.4.38
       vue-router: ^4.5.0
+    peerDependenciesMeta:
+      '@stencil/core':
+        optional: true
+      vue-router:
+        optional: true
+
+  '@stencil/vue-output-target@0.15.2':
+    resolution: {integrity: sha512-q1C66Wl/qS6sXiWFAIglsFGlwwNjLcw+56jeR70g8PZyk7qXvzu3vdo4g7NGDL6FN03yc4+7CG/hqBrujUsrwg==}
+    peerDependencies:
+      '@stencil/core': '>=2.0.0 || >=3 || >=4.0.0 || ^5.0.0 || >=5.0.0-beta.18'
+      vue: ^3.4.38
+      vue-router: ^4.5.0 || ^5.0.0
     peerDependenciesMeta:
       '@stencil/core':
         optional: true
@@ -2910,6 +2934,9 @@ packages:
   ionicons@8.0.13:
     resolution: {integrity: sha512-2QQVyG2P4wszne79jemMjWYLp0DBbDhr4/yFroPCxvPP1wtMxgdIV3l5n+XZ5E9mgoXU79w7yTWpm2XzJsISxQ==}
 
+  ionicons@8.1.1:
+    resolution: {integrity: sha512-VJjbZjjyzFmI0MAtlUKRprLpD4MbGbwcijk2aduu/a3jhGhlSUC/tQ2wM3p0/SF44/oDFdl0bdZMya3rZxnoyg==}
+
   is-core-module@2.16.2:
     resolution: {integrity: sha512-evOr8xfXKxE6qSR0hSXL2r3sd7ALj8+7jQEUvPYcm5sgZFdJ+AYzT6yNmJenvIYQBgIGwfwz08sL8zoL7yq2BA==}
     engines: {node: '>= 0.4'}
@@ -3953,6 +3980,9 @@ packages:
 
   tslib@2.8.1:
     resolution: {integrity: sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==}
+
+  tslib@2.9.1:
+    resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
   tunnel-agent@0.6.0:
     resolution: {integrity: sha512-McnNiV1l8RYeY8tBgEpuodCC1mLUdbSN+CYBL7kJsJNInOP8UjDDEwdk6Mw60vdLLrr5NHKZhMAOSrR2NZuQ+w==}
@@ -5406,6 +5436,12 @@ snapshots:
       ionicons: 8.0.13
       tslib: 2.8.1
 
+  '@ionic/core@9.1.0':
+    dependencies:
+      '@stencil/core': 4.45.6
+      ionicons: 8.1.1
+      tslib: 2.9.1
+
   '@ionic/utils-array@2.1.6':
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
@@ -5474,19 +5510,29 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@ionic/vue-router@8.8.13(@stencil/core@4.43.5)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
+  '@ionic/vue-router@9.1.0(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
     dependencies:
-      '@ionic/vue': 8.8.13(@stencil/core@4.43.5)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
+      '@ionic/vue': 9.1.0(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
     transitivePeerDependencies:
       - '@stencil/core'
       - vue
       - vue-router
 
-  '@ionic/vue@8.8.13(@stencil/core@4.43.5)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
+  '@ionic/vue@8.8.13(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
     dependencies:
       '@ionic/core': 8.8.13
-      '@stencil/vue-output-target': 0.10.7(@stencil/core@4.43.5)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
+      '@stencil/vue-output-target': 0.10.7(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
       ionicons: 8.0.13
+    transitivePeerDependencies:
+      - '@stencil/core'
+      - vue
+      - vue-router
+
+  '@ionic/vue@9.1.0(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@ionic/core': 9.1.0
+      '@stencil/vue-output-target': 0.15.2(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
+      ionicons: 8.1.1
     transitivePeerDependencies:
       - '@stencil/core'
       - vue
@@ -5788,11 +5834,29 @@ snapshots:
       '@rollup/rollup-win32-arm64-msvc': 4.44.0
       '@rollup/rollup-win32-x64-msvc': 4.44.0
 
-  '@stencil/vue-output-target@0.10.7(@stencil/core@4.43.5)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
+  '@stencil/core@4.45.6':
+    optionalDependencies:
+      '@rollup/rollup-darwin-arm64': 4.44.0
+      '@rollup/rollup-darwin-x64': 4.44.0
+      '@rollup/rollup-linux-arm64-gnu': 4.44.0
+      '@rollup/rollup-linux-arm64-musl': 4.44.0
+      '@rollup/rollup-linux-x64-gnu': 4.44.0
+      '@rollup/rollup-linux-x64-musl': 4.44.0
+      '@rollup/rollup-win32-arm64-msvc': 4.44.0
+      '@rollup/rollup-win32-x64-msvc': 4.44.0
+
+  '@stencil/vue-output-target@0.10.7(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
     dependencies:
       vue: 3.5.47(typescript@5.9.3)
     optionalDependencies:
-      '@stencil/core': 4.43.5
+      '@stencil/core': 4.45.6
+      vue-router: 4.6.4(vue@3.5.47(typescript@5.9.3))
+
+  '@stencil/vue-output-target@0.15.2(@stencil/core@4.45.6)(vue-router@4.6.4(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      vue: 3.5.47(typescript@5.9.3)
+    optionalDependencies:
+      '@stencil/core': 4.45.6
       vue-router: 4.6.4(vue@3.5.47(typescript@5.9.3))
 
   '@tailwindcss/node@4.3.5':
@@ -7178,6 +7242,10 @@ snapshots:
     dependencies:
       '@stencil/core': 4.43.5
 
+  ionicons@8.1.1:
+    dependencies:
+      '@stencil/core': 4.45.6
+
   is-core-module@2.16.2:
     dependencies:
       hasown: 2.0.4
@@ -8192,6 +8260,8 @@ snapshots:
       typescript: 5.9.3
 
   tslib@2.8.1: {}
+
+  tslib@2.9.1: {}
 
   tunnel-agent@0.6.0:
     dependencies:
