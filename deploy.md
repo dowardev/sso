@@ -186,7 +186,7 @@ Access the production application at: [SSO Server](https://sso.example.com)
 
 ## Prerequisites
 
-- PHP 8.2+
+- PHP 8.3+
 - Composer
 - Node.js 18+
 - MySQL (production) / SQLite (development)

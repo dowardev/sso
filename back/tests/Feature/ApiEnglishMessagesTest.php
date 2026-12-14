@@ -11,6 +11,7 @@ use App\Services\TotpService;
 use App\Support\ApiError;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
@@ -33,7 +34,7 @@ class ApiEnglishMessagesTest extends TestCase
         $this->seed(RoleSeeder::class);
     }
 
-    /** @test */
+    #[Test]
     public function success_responses_carry_success_codes_and_english_prose(): void
     {
         // 1. Create an admin user to authenticate as
@@ -83,7 +84,7 @@ class ApiEnglishMessagesTest extends TestCase
         $this->assertStringNotContainsString('ó', $json['message']);
     }
 
-    /** @test */
+    #[Test]
     public function error_responses_that_previously_had_no_code_now_have_one(): void
     {
         $admin = User::factory()->create([
@@ -123,7 +124,7 @@ class ApiEnglishMessagesTest extends TestCase
         $this->assertStringNotContainsString('ó', $detail['message']);
     }
 
-    /** @test */
+    #[Test]
     public function login_validation_failure_returns_english_errors_and_error_details(): void
     {
         // Missing email/user field
@@ -160,7 +161,7 @@ class ApiEnglishMessagesTest extends TestCase
         $this->assertStringNotContainsString('ó', $detail['message']);
     }
 
-    /** @test */
+    #[Test]
     public function auth_totp_required_challenge_returns_correct_code_and_english(): void
     {
         // Create user with TOTP enabled
@@ -199,7 +200,7 @@ class ApiEnglishMessagesTest extends TestCase
         $this->assertArrayHasKey('period', $json);
     }
 
-    /** @test */
+    #[Test]
     public function throttle_response_returns_auth_too_many_attempts_code_and_english(): void
     {
         // Make 4 failed login attempts to trigger lockout
@@ -226,7 +227,7 @@ class ApiEnglishMessagesTest extends TestCase
         $this->assertStringNotContainsString('á', $json['message']);
     }
 
-    /** @test */
+    #[Test]
     public function backend_code_catalogue_exposes_all_contract_codes(): void
     {
         $contractErrorCodes = [
@@ -313,7 +314,7 @@ class ApiEnglishMessagesTest extends TestCase
         $this->assertFalse(defined('App\\Support\\ApiError::PASSKEY_REQUIRED'), 'Legacy PASSKEY_REQUIRED constant should not exist');
     }
 
-    /** @test */
+    #[Test]
     public function api_error_default_messages_are_english(): void
     {
         // Test that defaultMessageForCode returns English for new codes
@@ -358,7 +359,7 @@ class ApiEnglishMessagesTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function auth_service_exceptions_are_english_and_mapped_to_codes(): void
     {
         $admin = User::factory()->create([

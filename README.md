@@ -77,7 +77,7 @@ The script handles the entire setup: dependencies, environment files, JWT keys, 
 
 - Node.js LTS
 - pnpm
-- PHP 8.2+
+- PHP 8.3+
 - Composer
 - OpenSSL
 - MySQL
