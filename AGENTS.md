@@ -328,7 +328,9 @@ git commit -m "release(sso-client): vX.Y.Z"
 
 The `publish:composer` job of `.github/workflows/ci.yml` performs the split, the
 push to the mirror repo and the tag on a stable semver tag (`vX.Y.Z`). The manual
-procedure, used for a hotfix outside a release, is:
+procedure, used for a hotfix outside a release, is (the `sso-server-mirror`
+remote must point to `git@github.com:dowardev/sso-server.git`, the repo Packagist
+reads):
 
 ```bash
 git subtree split --prefix=packages/sso-server -b sso-server-split

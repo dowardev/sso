@@ -827,6 +827,10 @@ mirror repo at `github.com/dowardev/sso-server` via `git subtree split`.
 
 ### Updating for a new release
 
+The `sso-server-mirror` remote must point to the mirror that Packagist reads
+(`git@github.com:dowardev/sso-server.git`). Older clones still have it pointing
+to the legacy GitLab mirror; check it with `git remote -v` before pushing.
+
 ```bash
 cd /home/dowardev/Documentos/programacion/sso
 git subtree split --prefix=packages/sso-server -b sso-server-split
