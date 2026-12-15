@@ -236,9 +236,12 @@ git push origin :refs/tags/v0.0.0-dryrun.1
 ### Publish jobs (packages)
 
 The same workflow publishes the two packages of the monorepo, and it does so
-**only for a stable semver tag** (`vX.Y.Z`). A tag with a prerelease suffix
+**only for a stable semver tag** (`vX.Y.Z`). The publish jobs live in
+`.github/workflows/ci.yml` as `publish_npm` and `publish_composer` (shown in
+the run as `publish:npm` and `publish:composer`), and the `release_gate` job
+sets `stable` only for a tag without a prerelease suffix, so a tag
 (`-alpha.N`, `-beta.N`, `-rc.N`, `-dryrun.N`) exercises the pipeline but never
-touches a registry.
+reaches the publish jobs and never touches a registry.
 
 | Job | Registry | What it does | Credentials |
 |-----|----------|--------------|--------------|
