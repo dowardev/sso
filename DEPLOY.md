@@ -127,7 +127,7 @@ adjust it:
 
 ```bash
 cd front
-cp .env.example .env.production
+cp .env.production.example .env.production
 ```
 
 ### 2. Build for production
@@ -135,7 +135,7 @@ cp .env.example .env.production
 ```bash
 cd front
 pnpm install --frozen-lockfile
-pnpm exec vite build
+pnpm run build
 ```
 
 The build output lands in `front/dist/`.
@@ -231,6 +231,22 @@ git push origin :refs/tags/v0.0.0-dryrun.1
 
 > ⚠️ `dryrun` tags trigger the **full pipeline including deploy**, so the
 > target server receives a build. Only use this to validate CI changes.
+
+### Publish jobs (packages)
+
+The same workflow publishes the two packages of the monorepo, and it does so
+**only for a stable semver tag** (`vX.Y.Z`). A tag with a prerelease suffix
+(`-alpha.N`, `-beta.N`, `-rc.N`, `-dryrun.N`) exercises the pipeline but never
+touches a registry.
+
+| Job | Registry | What it does | Credentials |
+|-----|----------|--------------|--------------|
+| `publish:npm` | npm | Publishes `@dowardev/sso-client` from the already tested `client-build` artifact. If the version is already in the registry, the job skips it. | `NPM_TOKEN` secret, or npm trusted publishing (OIDC) |
+| `publish:composer` | Packagist | Pushes the `packages/sso-server` subtree split to the mirror repo `github.com/dowardev/sso-server` and tags it `vX.Y.Z`. Packagist picks the tag up automatically. | `COMPOSER_SPLIT_SSH_KEY` secret + the `COMPOSER_SPLIT_KNOWN_HOSTS` variable |
+
+Both jobs **fail loudly** when there is something to publish and the
+credential is missing: a release without credentials has to stay red instead
+of silently skipping the publication.
 
 ---
 

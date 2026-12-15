@@ -18,7 +18,7 @@ pnpm run dev
 pnpm run dev:front  # Vite dev server
 pnpm run dev:back  # php artisan serve --port=8001
 
-# Build frontend (includes lint + typecheck)
+# Build frontend (typecheck + Vite build)
 cd front && pnpm run build
 
 # Build sso-client library
@@ -92,7 +92,8 @@ cd front && pnpm run lint
 
 - Backend runs on **port 8001** (not Laravel default 8000)
 - JWT uses RS256; keys must exist in `back/keys/` before token generation
-- Frontend build (`pnpm run build`) runs **ESLint + vue-tsc** before Vite build
+- Frontend build (`pnpm run build`) runs **vue-tsc** (typecheck) before the Vite build;
+  lint is a separate script (`pnpm run lint` = oxlint + ESLint)
 - Root `package.json` uses pnpm workspaces; always use `pnpm` from root
 - OAuth2 clients must be registered via admin API before use
 - A backend that resolves roles through `packages/sso-server` **requires** a confidential client whose `grant_types` allow `client_credentials` and its secret in `SSO_CLIENT_SECRET`: the access token the SSO mints from a DPoP-bound refresh token carries the DPoP binding (`cnf.jkt`), so it cannot be replayed from a server to ask for the roles, and the resolver has no `/me` fallback — without the credential it fails with `SsoConfigurationException`
@@ -300,16 +301,20 @@ Prefer Ionic layout utilities over custom CSS:
 ## Release Conventions
 
 Tags use standard semver format `vX.Y.Z` in both the monorepo and the mirror
-repo `gitlab.com/dowardev/sso-server`.
+repo `github.com/dowardev/sso-server`.
 
 ## Package Registries
 
 | Package | Registry | Source | Status |
 |---|---|---|---|
-| `@dowardev/sso-client` | npm | `packages/sso-client/` (published from branch) | Published @0.0.1 |
-| `dowardev/sso-server` | Packagist | mirror `gitlab.com/dowardev/sso-server` (built via `git subtree split --prefix=packages/sso-server`) | Manual publish (last: v0.1.0) |
+| `@dowardev/sso-client` | npm | `packages/sso-client/` (published from branch) | Published @0.4.0 (CI publishes it on a stable tag) |
+| `dowardev/sso-server` | Packagist | mirror `github.com/dowardev/sso-server` (built via `git subtree split --prefix=packages/sso-server`) | Published @0.2.1 (CI publishes it on a stable tag) |
 
 ### Publishing sso-client (npm)
+
+The `publish:npm` job of `.github/workflows/ci.yml` publishes it automatically on a
+stable semver tag (`vX.Y.Z`). The manual procedure, used for a hotfix outside a
+release, is:
 
 ```bash
 pnpm run build:sso-client
@@ -319,6 +324,10 @@ git commit -m "release(sso-client): vX.Y.Z"
 ```
 
 ### Publishing sso-server (Packagist)
+
+The `publish:composer` job of `.github/workflows/ci.yml` performs the split, the
+push to the mirror repo and the tag on a stable semver tag (`vX.Y.Z`). The manual
+procedure, used for a hotfix outside a release, is:
 
 ```bash
 git subtree split --prefix=packages/sso-server -b sso-server-split

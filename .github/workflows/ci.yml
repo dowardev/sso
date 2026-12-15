@@ -16,10 +16,12 @@
 #   backend_test, frontend_test_unit, server_test
 #   backend_assets_build, backend_build, frontend_build, client_build, server_build
 #   backend_deploy, frontend_deploy, rollback_backend, rollback_frontend
+#   publish_npm, publish_composer
 #
 # NOTA: la publicación de @dowardev/sso-client (npm) y de dowardev/sso-server
-# (Packagist, vía git subtree split) NO son jobs de este pipeline en GitLab:
-# son pasos manuales documentados en DEPLOY.md. No se inventan aquí.
+# (Packagist, vía git subtree split) SÍ son jobs de este pipeline: `publish_npm`
+# y `publish_composer`. Corren solo con un tag semver estable (vX.Y.Z); un tag
+# con sufijo de prerelease ejercita el pipeline sin tocar ningún registro.
 # ============================================================
 
 name: CI

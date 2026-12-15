@@ -17,7 +17,7 @@ Access the production frontend at: [SSO Frontend](https://sso.example.com)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                      SSO FRONTEND                                │
-│              localhost:5173 (Ionic/Vue 8)                     │
+│              localhost:8101 (Ionic/Vue 8)                     │
 │                    ├─ Admin Panel                                │
 │                    ├─ Login/Register                             │
 │                    └─ OAuth Pages                               │
@@ -379,8 +379,9 @@ php artisan migrate                  # Run migrations
 php artisan config:clear             # Clear config cache
 
 # Frontend
-pnpm run dev                        # Development server
-pnpm run build                      # Production build (lint + typecheck)
+pnpm run dev                        # Development server (port 8101)
+pnpm run build                      # Production build (vue-tsc typecheck + Vite)
+pnpm run lint                       # Lint (oxlint + ESLint)
 ```
 
 ---
