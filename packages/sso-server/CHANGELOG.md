@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING: the package now requires PHP 8.3**: `laravel/pint` `1.32.2` is the first release that clears its own security advisory, and every Pint release that clears it requires PHP `^8.3.0`; no Pint release resolves the advisory while still supporting PHP 8.2. The package therefore raises its platform floor from PHP `^8.2` to PHP `^8.3`, which is the floor the rest of the monorepo (`back/`) and CI already declare, and `config.platform.php` pins the lockfile to that floor so the resolved tree can never demand a newer runtime than the manifest declares. The published Laravel constraint is unchanged (`^11.0 || ^12.0 || ^13.0`).
+    - `composer.json` — the `php` requirement moves to `^8.3` and the lockfile platform requirement follows it.
+    - `README.md` — the requirements list states PHP 8.3+.
 - **BREAKING: role resolution runs over the service channel only**: a consumer that resolves roles needs a confidential client whose `grant_types` allow `client_credentials`, and its secret in `SSO_CLIENT_SECRET`. The fallback that forwarded the user's own access token to `GET /api/me` is removed: that call is exactly the one that fails for a DPoP-bound token, so keeping it only made the failure silent. A consumer without a credential now gets `SsoConfigurationException`, naming the missing secret, instead of a lookup that cannot succeed.
     - `src/Exceptions/SsoConfigurationException.php` (new) — reports the missing service credential as a deployment fault, not as a transient outage, so it is never answered with a stale cache.
     - `src/Auth/SsoServiceTokenProvider.php` — `token()` throws that exception when no credential is configured; a failed exchange still returns `null`, which is a transient condition the resolver handles with the stale cache.
