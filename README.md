@@ -77,7 +77,7 @@ The script handles the entire setup: dependencies, environment files, JWT keys, 
 
 - Node.js LTS
 - pnpm
-- PHP 8.3+
+- PHP 8.3+ (the CI pipeline runs the suite on PHP 8.4)
 - Composer
 - OpenSSL
 - MySQL

@@ -11,7 +11,8 @@
 On the server:
 
 - **PHP 8.3+** with the extensions the Laravel app needs: `pdo_sqlite` (or
-  `pdo_mysql`), `mbstring`, `xml`, `curl`, `zip`, `openssl`.
+  `pdo_mysql`), `mbstring`, `xml`, `curl`, `zip`, `openssl`. The CI pipeline
+  runs the suite on PHP 8.4.
 - **Composer 2.x** — the deploy runs `composer install --no-dev
   --optimize-autoloader` on the server.
 - **Node.js 20+** and **pnpm** — only needed to build the frontend. The code

@@ -91,6 +91,7 @@ cd front && pnpm run lint
 ## Key Notes
 
 - Backend runs on **port 8001** (not Laravel default 8000)
+- Backend requires **PHP 8.3+** (`back/composer.json` pins `^8.3`); the CI pipeline runs the suite on PHP 8.4
 - JWT uses RS256; keys must exist in `back/keys/` before token generation
 - Frontend build (`pnpm run build`) runs **vue-tsc** (typecheck) before the Vite build;
   lint is a separate script (`pnpm run lint` = oxlint + ESLint)
