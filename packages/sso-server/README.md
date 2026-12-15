@@ -6,7 +6,7 @@ Designed to integrate with the central SSO server and expose authentication and 
 
 ## Requirements
 
-- PHP **8.3+**
+- PHP **8.4+**
 - Laravel **11.x / 12.x / 13.x**
 - `lcobucci/jwt ^5.x`
 - Outbound connection to the SSO server (for `/.well-known/jwks`)
