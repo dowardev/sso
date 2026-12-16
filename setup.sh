@@ -308,7 +308,7 @@ configure_backend() {
         fi
 
         app_url="$(normalize_url "${SSO_APP_URL:-${prev_app_url:-$(get_env_default APP_URL "$example_file")}}")"
-        frontend_url="$(normalize_url "${SSO_FRONTEND_URL:-${prev_frontend_url:-$(get_env_default FRONTEND_URL "$example_file")}}")"
+        frontend_url="$(normalize_url "${SSO_FRONTEND_URL:-${prev_frontend_url:-http://localhost:${FRONT_PORT:-8101}}}")"
         app_name="${SSO_APP_NAME:-${prev_app_name:-$(get_env_default APP_NAME "$example_file" | tr -d '"')}}"
         db_connection="${db_connection:-$(get_env_default DB_CONNECTION "$example_file")}"
         db_host="${SSO_DB_HOST:-$prev_db_host}"
@@ -325,8 +325,8 @@ configure_backend() {
     else
         local default_app_name default_app_url default_frontend_url
         default_app_name="${prev_app_name:-$(grep -E "^APP_NAME=" "$example_file" | cut -d= -f2- | tr -d '"' || echo "SSO Server")}"
-        default_app_url="${prev_app_url:-$(grep -E "^APP_URL=" "$example_file" | cut -d= -f2- || echo "http://localhost:8001")}"
-        default_frontend_url="${prev_frontend_url:-$(grep -E "^FRONTEND_URL=" "$example_file" | cut -d= -f2- || echo "http://localhost:5173")}"
+        default_app_url="${prev_app_url:-$(grep -E "^APP_URL=" "$example_file" | cut -d= -f2- || echo "http://localhost:${BACK_PORT:-8001}")}"
+        default_frontend_url="${prev_frontend_url:-http://localhost:${FRONT_PORT:-8101}}"
 
         app_name="$(ask "App name" "$default_app_name")"
         # Persist immediately so a cancelled/failed run keeps answered values.
@@ -334,13 +334,13 @@ configure_backend() {
         while :; do
             app_url="$(ask "App URL" "$default_app_url")"
             app_url="$(normalize_url "$app_url")" && break
-            log_error "URL cannot be empty. Enter something like http://localhost:8001"
+            log_error "URL cannot be empty. Enter something like http://localhost:${BACK_PORT:-8001}"
         done
         sed_set ".env" "APP_URL" "$app_url"
         while :; do
             frontend_url="$(ask "Frontend URL" "$default_frontend_url")"
             frontend_url="$(normalize_url "$frontend_url")" && break
-            log_error "URL cannot be empty. Enter something like http://localhost:5173"
+            log_error "URL cannot be empty. Enter something like http://localhost:${FRONT_PORT:-8101}"
         done
         sed_set ".env" "FRONTEND_URL" "$frontend_url"
 

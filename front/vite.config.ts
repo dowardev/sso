@@ -4,6 +4,9 @@ import legacy from '@vitejs/plugin-legacy';
 import vue from '@vitejs/plugin-vue';
 import path from 'path';
 import { defineConfig } from 'vite';
+import { resolveDevPorts } from './config/devPorts';
+
+const devPorts = resolveDevPorts({ env: process.env });
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -15,15 +18,21 @@ export default defineConfig({
     },
   },
   server: {
-    port: 8101,
+    port: devPorts.front,
+    // The port is either free or the run fails: a Vite server that silently
+    // moves to the next free port leaves two instances of the same project
+    // running, and the second one talks to the backend of the first one.
+    strictPort: true,
     fs: {
       allow: [path.resolve(__dirname, '..')],
     },
     proxy: {
       '/api': {
         // Configurable so the end-to-end suite can run against a backend on
-        // another port (the CI job and any local scratch instance).
-        target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:8001',
+        // another port (the CI job and any local scratch instance). Without an
+        // explicit target it follows BACK_PORT, so the front of this run
+        // always reaches the backend of this run.
+        target: process.env.VITE_PROXY_TARGET ?? `http://localhost:${devPorts.back}`,
         changeOrigin: true,
       },
     },
