@@ -1,27 +1,27 @@
 # ============================================================
 # sso — GitHub Actions
-# Traducido desde el .gitlab-ci.yml original
+# Translated from the original .gitlab-ci.yml
 #
-# DESVIACIÓN DOCUMENTADA (guía, sección 0.1): en GitLab los jobs de deploy
-# consumen los artifacts de los jobs `build` del mismo pipeline. En GitHub los
-# artifacts no cruzan entre workflows, así que TODOS los jobs viven en un único
-# workflow y los artifacts viajan con actions/download-artifact.
+# DOCUMENTED DEVIATION (guide, section 0.1): in GitLab the deploy jobs consume
+# the artifacts of the `build` jobs of the same pipeline. In GitHub artifacts
+# do not cross workflows, so ALL jobs live in a single workflow and the
+# artifacts travel with actions/download-artifact.
 #
-# Un solo workflow además preserva la semántica de `rules` de GitLab:
-#   - lint/test/build  → tag de release O merge request  (.pipeline_rules)
-#   - deploy/rollback  → solo tag                         (.tag_rules)
+# A single workflow also preserves the semantics of GitLab's `rules`:
+#   - lint/test/build  → release tag OR merge request  (.pipeline_rules)
+#   - deploy/rollback  → tag only                       (.tag_rules)
 #
-# Mapeo de jobs (nombres idénticos a propósito: son los required checks):
+# Job mapping (identical names on purpose: they are the required checks):
 #   backend_lint, frontend_lint, client_lint, server_lint
 #   backend_test, frontend_test_unit, server_test
 #   backend_assets_build, backend_build, frontend_build, client_build, server_build
 #   backend_deploy, frontend_deploy, rollback_backend, rollback_frontend
 #   publish_npm, publish_composer
 #
-# NOTA: la publicación de @dowardev/sso-client (npm) y de dowardev/sso-server
-# (Packagist, vía git subtree split) SÍ son jobs de este pipeline: `publish_npm`
-# y `publish_composer`. Corren solo con un tag semver estable (vX.Y.Z); un tag
-# con sufijo de prerelease ejercita el pipeline sin tocar ningún registro.
+# NOTE: the publication of @dowardev/sso-client (npm) and dowardev/sso-server
+# (Packagist, via git subtree split) ARE jobs of this pipeline: `publish_npm`
+# and `publish_composer`. They run only on a stable semver tag (vX.Y.Z); a tag
+# with a prerelease suffix exercises the pipeline without touching any registry.
 # ============================================================
 
 name: CI
