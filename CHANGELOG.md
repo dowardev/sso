@@ -49,6 +49,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `front/tests/unit/testToolingContract.spec.ts` (new) — pins the contract: the script is non-interactive, CI runs it inside the `frontend_test_unit` job, the coverage block lives inside the `test` block, and the coverage provider stays on the same Vitest version.
     - `AGENTS.md` — documents the command and where the coverage report lands.
 
+- **The development ports are overridable, and a second run of the project fails instead of starting a duplicate**: the frontend dev server was pinned to port 8101 and the backend to port 8001 with no way to change them, so anyone who already uses those ports for another project had to edit the repository to run this one. On top of that, Vite moved silently to the next free port when 8101 was taken, so a second run served a new UI against the backend of the first one. The defaults still work out of the box, `FRONT_PORT` and `BACK_PORT` override them, and the frontend now refuses to start when its port is occupied.
+    - `front/config/devPorts.ts` (new) — resolves `FRONT_PORT` (default 8101) and `BACK_PORT` (default 8001), and rejects a value that is not a valid port instead of falling back silently.
+    - `front/vite.config.ts` — the dev server listens on the resolved front port with `strictPort`, and the `/api` proxy points to the resolved back port instead of a hardcoded 8001, so a run always reaches the backend of the same run.
+    - `package.json` — `dev:back` honours `BACK_PORT`; new `dev:stop` script.
+    - `scripts/dev-stop.sh` (new) — stops the processes listening on the development ports.
+    - `setup.sh` — the default frontend and backend URLs follow `FRONT_PORT` and `BACK_PORT`.
+    - `front/tests/unit/devPorts.spec.ts` (new) — pins the resolution, the rejection of an invalid port and the Vite wiring.
+    - `README.md`, `AGENTS.md`, `deploy.md` — document the defaults, the override, and the `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS` entries that have to follow a changed frontend port.
+
 ### Fixed
 
 - **A backend can resolve the roles of a user whose access token is DPoP-bound**: the SSO binds the access token it mints from a DPoP-bound refresh token to the client's DPoP key (`cnf.jkt`), so that token can only be replayed by the browser that obtained it. `packages/sso-server` nevertheless resolved the roles by forwarding that token to `GET /me`, which the SSO refuses without a proof: the DPoP private key lives in the browser, and the proof's `htu` has to match the SSO's `/me` URI. Every authenticated request of a backend that vendors the package answered `500 sso_resolve_failed`. The role lookup now runs over a service channel: the SSO exposes a role endpoint for a confidential client, and the package calls it with a `client_credentials` token. The user's own token never leaves the backend, and the DPoP requirement for user tokens is untouched.

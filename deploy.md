@@ -733,7 +733,21 @@ pnpm run build                 # Production build (vue-tsc typecheck + Vite)
 
 # Root monorepo
 pnpm run dev                   # Start frontend + backend concurrently
+pnpm run dev:stop              # Stop the local dev servers
 ```
+
+The development ports default to **8101** (frontend) and **8001** (backend) and
+are overridable with `FRONT_PORT` and `BACK_PORT`, for the case where another
+project already holds them:
+
+```bash
+FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
+```
+
+The frontend refuses to start when its port is occupied, so a second run
+cannot end up serving a new UI against the backend of the first one. When the
+frontend port changes, `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS` in
+`back/.env` have to follow it.
 
 ## License
 

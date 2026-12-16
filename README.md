@@ -160,6 +160,33 @@ pnpm install
 pnpm run dev       # Start both frontend and backend
 ```
 
+### Overriding the development ports
+
+The defaults are the ports the project has always used: **8101** for the
+frontend and **8001** for the backend. `FRONT_PORT` and `BACK_PORT` override
+them when those ports are already taken by another project:
+
+```bash
+FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
+```
+
+The frontend refuses to start when its port is occupied instead of moving to
+the next free port: a second instance that silently listens somewhere else
+would serve a new UI against the backend of the first one.
+
+Two things follow when the frontend port changes:
+
+- `FRONTEND_URL` in `back/.env` must point to the new port, otherwise the
+  backend keeps generating links to the old one.
+- `SANCTUM_STATEFUL_DOMAINS` in `back/.env` must list the new port, otherwise
+  the API answers the browser without the stateful session cookie.
+
+To stop a run that is still holding the ports:
+
+```bash
+pnpm run dev:stop
+```
+
 ---
 
 ## Initial Setup (First Run)
@@ -382,6 +409,9 @@ php artisan config:clear             # Clear config cache
 pnpm run dev                        # Development server (port 8101)
 pnpm run build                      # Production build (vue-tsc typecheck + Vite)
 pnpm run lint                       # Lint (oxlint + ESLint)
+
+# Root monorepo
+pnpm run dev:stop                   # Stop the local dev servers (FRONT_PORT/BACK_PORT)
 ```
 
 ---

@@ -18,6 +18,12 @@ pnpm run dev
 pnpm run dev:front  # Vite dev server
 pnpm run dev:back  # php artisan serve --port=8001
 
+# Use other ports when the defaults are taken (defaults: 8101 / 8001)
+FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
+
+# Stop the local dev servers
+pnpm run dev:stop
+
 # Build frontend (typecheck + Vite build)
 cd front && pnpm run build
 
@@ -91,6 +97,9 @@ cd front && pnpm run lint
 ## Key Notes
 
 - Backend runs on **port 8001** (not Laravel default 8000)
+- Frontend dev server runs on **port 8101**; both ports are overridable with
+  `FRONT_PORT` and `BACK_PORT`. The Vite server uses `strictPort`, so a run
+  whose port is taken fails instead of listening somewhere else
 - Backend requires **PHP 8.3+** (`back/composer.json` pins `^8.3`); the CI pipeline runs the suite on PHP 8.4
 - JWT uses RS256; keys must exist in `back/keys/` before token generation
 - Frontend build (`pnpm run build`) runs **vue-tsc** (typecheck) before the Vite build;
