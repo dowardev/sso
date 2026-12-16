@@ -1,9 +1,10 @@
 #!/usr/bin/env sh
 # Stops the local development servers of this project.
 #
-# Only the servers of this project are stopped: a process that merely holds the
-# port but belongs to something else is left alone and reported. The supervisor
-# that keeps a server alive is stopped with it, so the port really becomes free.
+# Only the development servers of this project are stopped. A process that
+# merely holds the port, or that runs from the repository without being one of
+# its development servers, is left alone and reported. The supervisor that
+# keeps a server alive is stopped with it, so the port really becomes free.
 
 FRONT_PORT="${FRONT_PORT:-8101}"
 BACK_PORT="${BACK_PORT:-8001}"
@@ -19,15 +20,63 @@ parent_pid() {
   sed -n 's/^PPid:[[:space:]]*//p' "/proc/$1/status" 2>/dev/null || true
 }
 
-# Whether the process belongs to this project: its working directory is inside
-# the project, or its command line points into the project.
-belongs_to_project() {
+# The inodes of the sockets that are listening on the given port.
+listen_inodes() {
+  hexport="$(printf '%04X' "$1")"
+
+  for table in /proc/net/tcp /proc/net/tcp6; do
+    [ -r "$table" ] || continue
+
+    awk -v port="$hexport" '
+      $4 == "0A" {
+        split($2, address, ":")
+        if (toupper(address[2]) == port) print $10
+      }' "$table"
+  done
+}
+
+# Whether the process holds a socket that is listening on the given port.
+pid_listens() {
   pid="$1"
+  inodes="$(listen_inodes "$2")"
+
+  [ -n "$inodes" ] || return 1
+
+  for fd in /proc/"$pid"/fd/*; do
+    link="$(readlink "$fd" 2>/dev/null || true)"
+
+    case "$link" in
+      socket:\[*\]) ;;
+      *) continue ;;
+    esac
+
+    inode="${link#socket:[}"
+    inode="${inode%]}"
+
+    for known in $inodes; do
+      [ "$inode" = "$known" ] && return 0
+    done
+  done
+
+  return 1
+}
+
+# Whether the process is one of the development servers of this project: it
+# looks like one and it runs from this project.
+is_dev_server() {
+  pid="$1"
+  cmd="$(process_cmd "$pid")"
+
+  case "$cmd" in
+    *artisan\ serve*|*server.php*|*vite*) ;;
+    *) return 1 ;;
+  esac
+
   cwd=""
   [ -r "/proc/$pid/cwd" ] && cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
 
   case "$cwd" in "$PROJECT_ROOT" | "$PROJECT_ROOT"/*) return 0 ;; esac
-  case "$(process_cmd "$pid")" in *"$PROJECT_ROOT"*) return 0 ;; esac
+  case "$cmd" in *"$PROJECT_ROOT"*) return 0 ;; esac
 
   return 1
 }
@@ -65,7 +114,7 @@ stop_listener() {
 
     case "$(process_cmd "$parent")" in
       *artisan\ serve*|*vite*)
-        if belongs_to_project "$parent" && kill "$parent" 2>/dev/null; then
+        if is_dev_server "$parent" && kill "$parent" 2>/dev/null; then
           echo "dev-stop: stopped supervisor pid $parent"
         fi
         ;;
@@ -75,30 +124,46 @@ stop_listener() {
   return 0
 }
 
+# The processes that are listening on the given port.
+listeners() {
+  port="$1"
+  pids=""
+
+  if command -v lsof >/dev/null 2>&1; then
+    pids="$(lsof -ti "tcp:$port" -sTCP:LISTEN 2>/dev/null || true)"
+  elif command -v fuser >/dev/null 2>&1; then
+    # fuser also reports the clients connected to the port, so only the
+    # processes that really listen on it are kept.
+    for pid in $(fuser -n tcp "$port" 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' || true); do
+      if pid_listens "$pid" "$port"; then
+        pids="$pids $pid"
+      fi
+    done
+  else
+    echo "dev-stop: neither lsof nor fuser is available, cannot find the process on port $port" >&2
+    return 1
+  fi
+
+  echo "$pids"
+}
+
 stop_port() {
   port="$1"
   stopped=0
   failed=0
   pids=""
 
-  if command -v lsof >/dev/null 2>&1; then
-    pids="$(lsof -ti "tcp:$port" -sTCP:LISTEN 2>/dev/null || true)"
-  elif command -v fuser >/dev/null 2>&1; then
-    pids="$(fuser -n tcp "$port" 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' || true)"
-  else
-    echo "dev-stop: neither lsof nor fuser is available, cannot find the process on port $port" >&2
-    return 1
-  fi
+  pids="$(listeners "$port")" || return 1
 
   for pid in $pids; do
-    if belongs_to_project "$pid"; then
+    if is_dev_server "$pid"; then
       if stop_listener "$pid" "$port"; then
         stopped=1
       else
         failed=1
       fi
     else
-      echo "dev-stop: left pid $pid on port $port alone, it does not belong to this project" >&2
+      echo "dev-stop: left pid $pid on port $port alone, it is not a development server of this project" >&2
       failed=1
     fi
   done
