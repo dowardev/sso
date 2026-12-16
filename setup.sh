@@ -325,7 +325,12 @@ configure_backend() {
     else
         local default_app_name default_app_url default_frontend_url
         default_app_name="${prev_app_name:-$(grep -E "^APP_NAME=" "$example_file" | cut -d= -f2- | tr -d '"' || echo "SSO Server")}"
-        default_app_url="${prev_app_url:-$(grep -E "^APP_URL=" "$example_file" | cut -d= -f2- || echo "http://localhost:${BACK_PORT:-8001}")}"
+        # An explicit BACK_PORT wins over the example file, so the default
+        # backend URL does not keep pointing at the port of the example.
+        default_app_url="${prev_app_url:-$(grep -E "^APP_URL=" "$example_file" | cut -d= -f2- | tr -d '"' || echo "http://localhost:8001")}"
+        if [ -z "${prev_app_url:-}" ] && [ -n "${BACK_PORT:-}" ]; then
+            default_app_url="http://localhost:${BACK_PORT}"
+        fi
         default_frontend_url="${prev_frontend_url:-http://localhost:${FRONT_PORT:-8101}}"
 
         app_name="$(ask "App name" "$default_app_name")"

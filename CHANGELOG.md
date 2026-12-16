@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `front/config/devPorts.ts` (new) — resolves `FRONT_PORT` (default 8101) and `BACK_PORT` (default 8001), and rejects a value that is not a valid port instead of falling back silently.
     - `front/vite.config.ts` — the dev server listens on the resolved front port with `strictPort`, and the `/api` proxy points to the resolved back port instead of a hardcoded 8001, so a run always reaches the backend of the same run.
     - `package.json` — `dev:back` honours `BACK_PORT`; new `dev:stop` script.
-    - `scripts/dev-stop.sh` (new) — stops the processes listening on the development ports.
+    - `scripts/dev-stop.sh` (new) — stops the development servers of this project that listen on the development ports; a process that only holds the port but belongs to something else is left alone.
     - `setup.sh` — the default frontend and backend URLs follow `FRONT_PORT` and `BACK_PORT`.
     - `front/tests/unit/devPorts.spec.ts` (new) — pins the resolution, the rejection of an invalid port and the Vite wiring.
     - `README.md`, `AGENTS.md`, `deploy.md` — document the defaults, the override, and the `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS` entries that have to follow a changed frontend port.
