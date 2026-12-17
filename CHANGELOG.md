@@ -39,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `.github/dependabot.yml` (new) — weekly updates for the two Composer packages and the pnpm workspace, grouped so the pull requests stay reviewable.
     - The backlog this gate exposes is tracked in #24.
 
+- **The shell scripts are linted on every pull request**: the repository had no static analysis for shell at all, so a defect in `scripts/dev-stop.sh` — the script that decides which processes get terminated — could only show up in runtime. The `frontend_test_unit` incident of this branch (exit code 143) is exactly that class of problem.
+    - `.github/workflows/ci.yml` — new `shell_lint` job runs `shellcheck --shell=sh scripts/*.sh` on pull requests and release tags, and the test jobs depend on it like they already depend on the other lint jobs. The job is not listed in the `main-protection` ruleset yet, but it still gates the pull request: the test jobs are required checks, so a red `shell_lint` skips them.
+    - `setup.sh` and `scripts/deploy/deploy.sh` are not covered by the glob yet: they carry pre-existing shellcheck findings that belong to their own cleanup.
+
 ### Changed
 
 - **The frontend unit suite is one non-interactive command, and it reports the coverage**: `front/package.json` exposed `test:unit` as `vitest` in watch mode, so the documented local command never terminated and was not the command CI ran, and the Vitest configuration had no coverage section at all, so the untested frontend gap was an assumption instead of a number. The script is now `vitest run --coverage`, CI runs exactly that script, and the gap is measured with the v8 provider on every run.

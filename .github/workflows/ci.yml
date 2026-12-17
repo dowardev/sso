@@ -18,6 +18,10 @@
 #   backend_deploy, frontend_deploy, rollback_backend, rollback_frontend
 #   publish_npm, publish_composer
 #
+# `shell_lint` is not part of the `main-protection` ruleset yet. It still
+# gates every pull request, because the test jobs depend on it: a red
+# `shell_lint` skips them and the required checks never report.
+#
 # NOTE: the publication of @dowardev/sso-client (npm) and dowardev/sso-server
 # (Packagist, via git subtree split) ARE jobs of this pipeline: `publish_npm`
 # and `publish_composer`. They run only on a stable semver tag (vX.Y.Z); a tag
@@ -203,6 +207,39 @@ jobs:
         working-directory: packages/sso-server
         run: vendor/bin/pint --test
 
+  # Lint de los scripts de shell del repositorio.
+  #
+  # `scripts/dev-stop.sh` decide que procesos de desarrollo termina: un
+  # error de shell ahi puede matar un proceso ajeno o dejar un servidor
+  # vivo. El CI no corria ningun linter de shell, asi que una regresion de
+  # esa clase solo aparecia en runtime.
+  #
+  # El glob cubre los scripts del primer nivel de `scripts/`.
+  # `scripts/deploy/deploy.sh` esta un nivel mas abajo y arrastra avisos
+  # preexistentes de shellcheck, igual que `setup.sh`: ninguno de los dos
+  # entra hasta que sus avisos se limpien en su propio cambio.
+  #
+  # Los hallazgos dependen de la version de shellcheck: el runner trae una
+  # version propia y el fallback de `apt` puede ser otra. El script esta
+  # limpio con 0.9.0, 0.10.0 y 0.12.0.
+  shell_lint:
+    name: shell_lint
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure shellcheck is available
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y shellcheck
+          fi
+          shellcheck --version
+
+      - name: Lint the shell scripts
+        run: shellcheck --shell=sh scripts/*.sh
+
   # ============================================================
   # STAGE: audit
   # Falla ante cualquier advisory de dependencia. Es un gate
@@ -266,7 +303,7 @@ jobs:
   backend_test:
     name: backend_test
     runs-on: ubuntu-latest
-    needs: [backend_lint, frontend_lint, client_lint, server_lint]
+    needs: [backend_lint, frontend_lint, client_lint, server_lint, shell_lint]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     env:
       DB_CONNECTION: sqlite
@@ -307,7 +344,7 @@ jobs:
   frontend_test_unit:
     name: frontend_test_unit
     runs-on: ubuntu-latest
-    needs: [backend_lint, frontend_lint, client_lint, server_lint]
+    needs: [backend_lint, frontend_lint, client_lint, server_lint, shell_lint]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/checkout@v4
@@ -332,7 +369,7 @@ jobs:
   server_test:
     name: server_test
     runs-on: ubuntu-latest
-    needs: [backend_lint, frontend_lint, client_lint, server_lint]
+    needs: [backend_lint, frontend_lint, client_lint, server_lint, shell_lint]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/checkout@v4
