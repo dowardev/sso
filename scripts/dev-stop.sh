@@ -61,16 +61,25 @@ pid_listens() {
   return 1
 }
 
+# Whether the command line is the one of a development server. The patterns
+# are deliberately precise: a loose `*vite*` also matches `vitest`, and a
+# test runner is not a development server of this project.
+is_dev_server_cmd() {
+  cmd="$1"
+
+  case "$cmd" in
+    *artisan\ serve*|*server.php*|*/vite/bin/vite.js*|*/node_modules/.bin/vite\ *|*/node_modules/.bin/vite|*\ vite\ *|*/vite\ *) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # Whether the process is one of the development servers of this project: it
 # looks like one and it runs from this project.
 is_dev_server() {
   pid="$1"
   cmd="$(process_cmd "$pid")"
 
-  case "$cmd" in
-    *artisan\ serve*|*server.php*|*vite*) ;;
-    *) return 1 ;;
-  esac
+  is_dev_server_cmd "$cmd" || return 1
 
   cwd=""
   [ -r "/proc/$pid/cwd" ] && cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
@@ -112,13 +121,11 @@ stop_listener() {
       *" $parent "*) return 0 ;;
     esac
 
-    case "$(process_cmd "$parent")" in
-      *artisan\ serve*|*vite*)
-        if is_dev_server "$parent" && kill "$parent" 2>/dev/null; then
-          echo "dev-stop: stopped supervisor pid $parent"
-        fi
-        ;;
-    esac
+    if is_dev_server "$parent"; then
+      if kill "$parent" 2>/dev/null; then
+        echo "dev-stop: stopped supervisor pid $parent"
+      fi
+    fi
   fi
 
   return 0

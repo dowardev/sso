@@ -8,6 +8,13 @@
  * The listeners are real processes: the script reads `/proc`, so a fake
  * cannot prove anything. The command line of a listener is faked with
  * `argv0`, which is what `/proc/<pid>/cmdline` reports first.
+ *
+ * Every listener is started by an intermediate helper instead of by this
+ * test process. The script walks one level up to find the supervisor of a
+ * server, and the supervisor of a listener started by this test process is
+ * the test runner itself. A helper keeps the test runner out of reach of
+ * the script, so the test proves the behaviour of the script and never the
+ * behaviour of the runner.
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -22,6 +29,18 @@ const LISTENER_SOURCE = `
   server.listen(0, '127.0.0.1', () => console.log(String(server.address().port)));
 `;
 
+const HELPER_SOURCE = `
+  const { spawn } = require('node:child_process');
+  const listener = spawn(process.execPath, ['-e', process.env.LISTENER_SOURCE], {
+    argv0: process.env.LISTENER_ARGV0,
+    cwd: process.env.LISTENER_CWD,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  process.stdout.write(String(listener.pid) + '\\n');
+  listener.stdout.pipe(process.stdout);
+  setInterval(() => {}, 1000);
+`;
+
 const CLIENT_SOURCE = `
   const socket = require('node:net').connect(Number(process.argv[1]), '127.0.0.1');
   socket.on('connect', () => console.log('connected'));
@@ -33,36 +52,74 @@ const discoveryTools = ['lsof', 'fuser'].filter((tool) =>
 );
 
 const children: ChildProcessWithoutNullStreams[] = [];
+const listenerPids: number[] = [];
 
 afterEach(() => {
   for (const child of children.splice(0)) {
     child.kill('SIGKILL');
   }
+
+  for (const pid of listenerPids.splice(0)) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // The listener is already gone, which is what most of the tests want.
+    }
+  }
 });
 
-/** Starts a process that listens on a free port and resolves with its port. */
-async function startListener(params: { argv0: string; cwd: string }): Promise<{ port: number; child: ChildProcessWithoutNullStreams }> {
-  const child = spawn(process.execPath, ['-e', LISTENER_SOURCE], {
-    argv0: params.argv0,
+/** Whether a process is still running. */
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Starts a process that listens on a free port and resolves with its port and
+ * its pid. The listener is a grandchild of this test process, so the test
+ * runner is never the parent of a listener.
+ */
+async function startListener(params: { argv0: string; cwd: string }): Promise<{ port: number; pid: number }> {
+  const child = spawn(process.execPath, ['-e', HELPER_SOURCE], {
     cwd: params.cwd,
+    env: {
+      ...process.env,
+      LISTENER_SOURCE,
+      LISTENER_ARGV0: params.argv0,
+      LISTENER_CWD: params.cwd,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   }) as ChildProcessWithoutNullStreams;
 
   children.push(child);
 
-  const port = await new Promise<number>((resolvePort, rejectPort) => {
-    const timer = setTimeout(() => rejectPort(new Error('the listener did not report its port')), 5000);
-    child.stdout.once('data', (chunk: Buffer) => {
+  const result = await new Promise<{ port: number; pid: number }>((resolveListener, rejectListener) => {
+    const timer = setTimeout(() => rejectListener(new Error('the listener did not report its port')), 5000);
+    let buffer = '';
+
+    child.stdout.on('data', (chunk: Buffer) => {
+      buffer += chunk.toString();
+      const lines = buffer.split('\n').filter((line) => line.trim() !== '');
+
+      if (lines.length < 2) return;
+
       clearTimeout(timer);
-      resolvePort(Number(chunk.toString().trim()));
+      resolveListener({ pid: Number(lines[0]), port: Number(lines[1]) });
     });
+
     child.once('exit', () => {
       clearTimeout(timer);
-      rejectPort(new Error('the listener exited before reporting its port'));
+      rejectListener(new Error('the listener exited before reporting its port'));
     });
   });
 
-  return { port, child };
+  listenerPids.push(result.pid);
+
+  return result;
 }
 
 /** Runs the stop script against one port and resolves with its result. */
@@ -85,46 +142,42 @@ function runStop(params: { port: number }): Promise<{ code: number; output: stri
   });
 }
 
-function isAlive(child: ChildProcessWithoutNullStreams): boolean {
-  return child.exitCode === null && child.signalCode === null;
-}
-
-async function waitForExit(child: ChildProcessWithoutNullStreams): Promise<boolean> {
+async function waitForExit(pid: number): Promise<boolean> {
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    if (!isAlive(child)) return true;
+    if (!isProcessAlive(pid)) return true;
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
   }
 
-  return !isAlive(child);
+  return !isProcessAlive(pid);
 }
 
 describe.skipIf(discoveryTools.length === 0)('the development stop script', () => {
   it('leaves a listener of another project alone and reports it', async () => {
-    const { port, child } = await startListener({ argv0: 'node', cwd: '/tmp' });
+    const { port, pid } = await startListener({ argv0: 'node', cwd: '/tmp' });
 
     const result = await runStop({ port });
 
-    expect(isAlive(child)).toBe(true);
+    expect(isProcessAlive(pid)).toBe(true);
     expect(result.code).toBe(1);
     expect(result.output).toMatch(new RegExp(`left pid [0-9]+ on port ${port} alone`));
   }, 20000);
 
   it('leaves a process that runs from the repository but is not a development server alone', async () => {
-    const { port, child } = await startListener({ argv0: 'node', cwd: repoRoot });
+    const { port, pid } = await startListener({ argv0: 'node', cwd: repoRoot });
 
     const result = await runStop({ port });
 
-    expect(isAlive(child)).toBe(true);
+    expect(isProcessAlive(pid)).toBe(true);
     expect(result.code).toBe(1);
     expect(result.output).toMatch(new RegExp(`left pid [0-9]+ on port ${port} alone`));
   }, 20000);
 
   it('stops a development server of this project', async () => {
-    const { port, child } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
 
     const result = await runStop({ port });
 
-    expect(await waitForExit(child)).toBe(true);
+    expect(await waitForExit(pid)).toBe(true);
     expect(result.code).toBe(0);
     expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
   }, 20000);
@@ -143,7 +196,7 @@ describe.skipIf(discoveryTools.length === 0)('the development stop script', () =
 
     const result = await runStop({ port });
 
-    expect(isAlive(client)).toBe(true);
+    expect(client.exitCode === null && client.signalCode === null).toBe(true);
     expect(result.code).toBe(1);
   }, 20000);
 });
