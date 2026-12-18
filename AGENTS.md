@@ -15,7 +15,7 @@ Monorepo with workspaces:
 pnpm run dev
 
 # Run individually
-pnpm run dev:front  # Vite dev server
+pnpm run dev:front  # Ionic CLI dev server (Vite under the hood)
 pnpm run dev:back  # php artisan serve --port=8000
 
 # Use other ports when the defaults are taken (defaults: 5173 / 8000)
@@ -103,6 +103,10 @@ cd front && pnpm run lint
 - Frontend dev server runs on **port 5173** (the Vite default); both ports are overridable with
   `FRONT_PORT` and `BACK_PORT`. The Vite server uses `strictPort`, so a run
   whose port is taken fails instead of listening somewhere else
+- The frontend is started by the Ionic CLI, which always passes its own
+  `--port` to Vite (8100 by default). `front/scripts/ionic-serve.mjs` resolves
+  the port of the project and hands it to the CLI, so `ionic serve` and
+  `pnpm run dev` listen on the same port
 - Each port has two places to live: the env file of the project is its
   default (`FRONT_PORT` in `front/.env.development`, read by the Vite
   configuration; `SERVER_PORT` in `back/.env`, the variable `artisan serve`

@@ -747,6 +747,13 @@ already holds the port:
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 ```
 
+The frontend is served by the Ionic CLI, which always passes its own
+`--port` to Vite (8100 by default). `front/scripts/ionic-serve.mjs` resolves
+the port of the project and hands it to the CLI, so `ionic serve` and
+`pnpm run dev` listen on the same port. The stop script resolves the ports
+the same way, so a run started with an override is stopped with the same
+override (`FRONT_PORT=8201 pnpm run dev:stop`).
+
 Both variables describe a development server, so the setup script only
 writes them in development mode. In production the API runs behind nginx and
 the frontend is served as a static bundle, so the env files of production

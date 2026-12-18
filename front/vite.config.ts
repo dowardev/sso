@@ -11,7 +11,11 @@ export default defineConfig(({ mode }) => {
   // Vite only exposes the variables of the env files that carry the VITE_
   // prefix, so the ports are read explicitly. The env files of the project
   // are the default and the shell overrides them for a single run.
-  const fileEnv = loadEnv(mode, process.cwd(), '');
+  //
+  // The env files are the ones of this package, not the ones of the working
+  // directory: the Ionic CLI starts Vite from the package, and a run started
+  // from another directory has to read the same files.
+  const fileEnv = loadEnv(mode, path.resolve(__dirname), '');
   const devPorts = resolveDevPorts({
     shell: process.env,
     file: fileEnv,

@@ -159,12 +159,13 @@ pid_listens() {
 
 # Whether the command line is the one of a development server. The patterns
 # are deliberately precise: a loose `*vite*` also matches `vitest`, and a
-# test runner is not a development server of this project.
+# test runner is not a development server of this project. The Ionic CLI is
+# part of it: it starts Vite and holds it, so it has to go down with it.
 is_dev_server_cmd() {
   cmd="$1"
 
   case "$cmd" in
-    *artisan\ serve*|*server.php*|*/vite/bin/vite.js*|*/node_modules/.bin/vite\ *|*/node_modules/.bin/vite|*\ vite\ *|*/vite\ *) return 0 ;;
+    *artisan\ serve*|*server.php*|*/vite/bin/vite.js*|*/node_modules/.bin/vite\ *|*/node_modules/.bin/vite|*\ vite\ *|*/vite\ *|*@ionic/cli/bin/ionic\ serve*|*ionic-serve.mjs*) return 0 ;;
     *) return 1 ;;
   esac
 }

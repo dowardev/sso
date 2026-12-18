@@ -165,6 +165,12 @@ pnpm run dev       # Start both frontend and backend
 The defaults are the ports Vite and Laravel use out of the box: **5173** for
 the frontend and **8000** for the backend.
 
+The frontend is served by the Ionic CLI (`ionic serve`), the way an Ionic
+app is served. The CLI always hands its own `--port` to Vite (8100 by
+default), so the project resolves the port first and gives it to the CLI:
+the frontend listens on the port described below, not on the default of the
+CLI.
+
 Each port has its own place to live, and the value that wins is the one
 read first:
 
@@ -207,7 +213,12 @@ pnpm run dev:stop
 ```
 
 The stop script resolves the ports the same way, so it stops the servers that
-were actually started.
+were actually started. A run started with an override is stopped with the
+same override:
+
+```bash
+FRONT_PORT=8201 pnpm run dev:stop
+```
 
 ---
 

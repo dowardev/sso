@@ -5,7 +5,8 @@
   "description": "An Ionic project",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/ionic-serve.mjs",
+    "dev:vite": "vite",
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
     "test:e2e": "cypress run",
