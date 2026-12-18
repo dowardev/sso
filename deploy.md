@@ -747,6 +747,11 @@ already holds the port:
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 ```
 
+Both variables describe a development server, so the setup script only
+writes them in development mode. In production the API runs behind nginx and
+the frontend is served as a static bundle, so the env files of production
+carry the real URLs and no port.
+
 The frontend refuses to start when its port is occupied, so a second run
 cannot end up serving a new UI against the backend of the first one. When the
 frontend port changes, `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS` in

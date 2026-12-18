@@ -107,6 +107,10 @@ cd front && pnpm run lint
   default (`FRONT_PORT` in `front/.env.development`, read by the Vite
   configuration; `SERVER_PORT` in `back/.env`, the variable `artisan serve`
   reads itself), and the shell overrides it for a single run. The shell wins
+- Both port variables describe a development server, so the setup script
+  writes them only in development mode. In production the API runs behind
+  nginx and the frontend is a static bundle: the env files carry the real
+  URLs and no port
 - Backend requires **PHP 8.3+** (`back/composer.json` pins `^8.3`); the CI pipeline runs the suite on PHP 8.4
 - JWT uses RS256; keys must exist in `back/keys/` before token generation
 - Frontend build (`pnpm run build`) runs **vue-tsc** (typecheck) before the Vite build;

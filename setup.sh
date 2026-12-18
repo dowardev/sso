@@ -433,11 +433,15 @@ configure_backend() {
     sed_set ".env" "SANCTUM_STATEFUL_DOMAINS" "$sanctum_stateful_domains"
     # The port of the development server. `artisan serve` reads it from
     # SERVER_PORT, so it is the default of the project and an explicit
-    # BACK_PORT overrides it for a single run.
-    local server_port
-    server_port="${BACK_PORT:-$(url_port "$app_url")}"
-    [ -n "$server_port" ] || server_port="8000"
-    sed_set ".env" "SERVER_PORT" "$server_port"
+    # BACK_PORT overrides it for a single run. In production the app runs
+    # behind nginx/php-fpm and nothing reads it, so the variable is only
+    # written in development.
+    if [ "$DEV_MODE" = true ]; then
+        local server_port
+        server_port="${BACK_PORT:-$(url_port "$app_url")}"
+        [ -n "$server_port" ] || server_port="8000"
+        sed_set ".env" "SERVER_PORT" "$server_port"
+    fi
     sed_set ".env" "DB_CONNECTION" "$db_connection"
     sed_set ".env" "DB_HOST" "$db_host"
     sed_set ".env" "DB_PORT" "$db_port"
@@ -697,12 +701,16 @@ configure_frontend() {
 
     # The port of the development server. The Vite configuration reads it
     # from this file, so it is the default of the project and an explicit
-    # FRONT_PORT overrides it for a single run.
-    local frontend_url front_port
-    frontend_url="$(grep -E "^FRONTEND_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "")"
-    front_port="${FRONT_PORT:-$(url_port "$frontend_url")}"
-    [ -n "$front_port" ] || front_port="5173"
-    sed_set "$target_file" "FRONT_PORT" "$front_port"
+    # FRONT_PORT overrides it for a single run. In production the frontend
+    # is served by nginx and Vite does not run, so the variable is only
+    # written in development.
+    if [ "$DEV_MODE" = true ]; then
+        local frontend_url front_port
+        frontend_url="$(grep -E "^FRONTEND_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "")"
+        front_port="${FRONT_PORT:-$(url_port "$frontend_url")}"
+        [ -n "$front_port" ] || front_port="5173"
+        sed_set "$target_file" "FRONT_PORT" "$front_port"
+    fi
 
     log_ok "Frontend configured"
     cd "$SCRIPT_DIR"

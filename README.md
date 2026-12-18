@@ -184,6 +184,11 @@ FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 3. The default of the tool, **5173** for the frontend and **8000** for the
    backend, when neither the shell nor the env file names a port.
 
+Both variables describe a development server, so the setup script only
+writes them in development mode. In production the API runs behind nginx and
+the frontend is served as a static bundle: no port is part of that contract,
+and the env files of production carry the real URLs instead.
+
 The frontend refuses to start when its port is occupied instead of moving to
 the next free port: a second instance that silently listens somewhere else
 would serve a new UI against the backend of the first one.
