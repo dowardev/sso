@@ -16,9 +16,9 @@ pnpm run dev
 
 # Run individually
 pnpm run dev:front  # Vite dev server
-pnpm run dev:back  # php artisan serve --port=8001
+pnpm run dev:back  # php artisan serve --port=8000
 
-# Use other ports when the defaults are taken (defaults: 8101 / 8001)
+# Use other ports when the defaults are taken (defaults: 5173 / 8000)
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 
 # Stop the local dev servers
@@ -73,7 +73,7 @@ php artisan jwt:generate-keys  # Creates back/keys/private.pem & public.pem
 php artisan migrate
 php artisan db:seed --class=RoleSeeder
 php artisan db:seed --class=SettingSeeder
-php artisan serve --port=8001
+php artisan serve --port=8000
 ```
 
 > **First admin:** created via the frontend setup wizard at `/setup` on first access (blocked by `EnsureSetupNotCompleted` middleware once any user exists). `AdminUserSeeder` is intentionally omitted — use it only for manual dev seeding.
@@ -96,8 +96,8 @@ cd front && pnpm run lint
 
 ## Key Notes
 
-- Backend runs on **port 8001** (not Laravel default 8000)
-- Frontend dev server runs on **port 8101**; both ports are overridable with
+- Backend runs on **port 8000** (the Laravel default)
+- Frontend dev server runs on **port 5173** (the Vite default); both ports are overridable with
   `FRONT_PORT` and `BACK_PORT`. The Vite server uses `strictPort`, so a run
   whose port is taken fails instead of listening somewhere else
 - Backend requires **PHP 8.3+** (`back/composer.json` pins `^8.3`); the CI pipeline runs the suite on PHP 8.4

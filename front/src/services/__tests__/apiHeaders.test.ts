@@ -6,8 +6,8 @@
  * "No pudimos validar tus credenciales" message.
  *
  * The Laravel web route `/` sets an `XSRF-TOKEN` cookie. Cookies are scoped
- * by host+path, not by port, so the frontend on `localhost:8101` received the
- * cookie set by the backend on `localhost:8001` and sent it back as
+ * by host+path, not by port, so the frontend on `localhost:5173` received the
+ * cookie set by the backend on `localhost:8000` and sent it back as
  * `X-XSRF-TOKEN`. That header is not in the CORS allow-list, so the browser
  * rejected the preflight and blocked every request.
  */

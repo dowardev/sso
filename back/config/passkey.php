@@ -15,7 +15,7 @@ return [
     |
     */
 
-    'rp_id' => env('PASSKEY_RP_ID', parse_url(env('APP_URL', 'http://localhost:8001'), PHP_URL_HOST) ?: 'localhost'),
+    'rp_id' => env('PASSKEY_RP_ID', parse_url(env('APP_URL', 'http://localhost:8000'), PHP_URL_HOST) ?: 'localhost'),
 
     /*
     |--------------------------------------------------------------------------
@@ -41,12 +41,12 @@ return [
     | Origins from which WebAuthn ceremonies are allowed (the browser origin
     | of the SPA that drives navigator.credentials). Comma-separated. Must
     | include the frontend origin. Defaults to the API url plus the local dev
-    | SPA port (http://localhost:8101).
+    | SPA port (http://localhost:5173).
     |
     */
 
     'allowed_origins' => env('PASSKEY_ALLOWED_ORIGINS')
         ? array_values(array_filter(array_map('trim', explode(',', env('PASSKEY_ALLOWED_ORIGINS')))))
-        : array_values(array_unique([config('app.url', 'http://localhost:8001'), 'http://localhost:8101'])),
+        : array_values(array_unique([config('app.url', 'http://localhost:8000'), 'http://localhost:5173'])),
 
 ];

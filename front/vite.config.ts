@@ -42,7 +42,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./tests/unit/setup.ts'],
     env: {
-      VITE_API_URL: 'http://localhost:8001/api',
+      VITE_API_URL: 'http://localhost:8000/api',
     },
     // Coverage is measured on every run so the untested gap is a number
     // instead of an assumption. The v8 provider needs no extra

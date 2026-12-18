@@ -126,7 +126,7 @@ Access the production application at: [SSO Server](https://sso.example.com)
 ```text
 ┌─────────────────────────────────────────────────────────────────┐
 │                        SSO FRONTEND                             │
-│                   localhost:8001                                 │
+│                   localhost:8000                                 │
 │                              │                                  │
 │   1. User enters credentials                                    │
 │   2. Sends credentials to SSO Backend                           │
@@ -137,7 +137,7 @@ Access the production application at: [SSO Server](https://sso.example.com)
                                ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                        SSO BACKEND                              │
-│                   localhost:8001                                │
+│                   localhost:8000                                │
 │                              │                                  │
 │   1. Validates user credentials                                 │
 │   2. Creates user session                                       │
@@ -234,7 +234,7 @@ php artisan db:seed --class=RoleSeeder
 php artisan db:seed --class=SettingSeeder
 
 # Start server
-php artisan serve --port=8001
+php artisan serve --port=8000
 ```
 
 ### 2. Frontend
@@ -495,7 +495,7 @@ A Capacitor app does not load its bundle from a server: the WebView serves the a
 Consequences when registering a native client:
 
 * The client's `allowed_origins` **must** include `https://localhost`; otherwise the authorization-code exchange is rejected by CORS. The user-visible symptom is a generic "could not sign in" screen, and nothing appears in the server logs because the request never reaches the API.
-* Production should contain **only** the origins it actually serves: the published web app origin plus `https://localhost` for the native build. Development origins (`http://localhost:8101`, `http://localhost`, anything plain HTTP) do not belong in a production client.
+* Production should contain **only** the origins it actually serves: the published web app origin plus `https://localhost` for the native build. Development origins (`http://localhost:5173`, `http://localhost`, anything plain HTTP) do not belong in a production client.
 * Register the native app as its **own client**: `redirect_url` is validated by exact match and a client holds a single value, so a custom scheme such as `com.example.app://auth/callback` cannot share the row with the web callback URI.
 
 Verify the registered values with:
@@ -527,9 +527,9 @@ Then `php artisan config:clear && php artisan config:cache`, and confirm the liv
 
 | Service            | Development             | Production                      |
 | ------------------ | ----------------------- | ------------------------------- |
-| SSO Backend API    | `http://localhost:8001` | `https://sso.example.com`       |
-| SSO Frontend       | `http://localhost:8101` | `https://panel.sso.example.com` |
-| Portfolio Backend  | `http://localhost:8001` | `https://api.sso.example.com`   |
+| SSO Backend API    | `http://localhost:8000` | `https://sso.example.com`       |
+| SSO Frontend       | `http://localhost:5173` | `https://panel.sso.example.com` |
+| Portfolio Backend  | `http://localhost:8000` | `https://api.sso.example.com`   |
 | Portfolio Frontend | `http://localhost:5174` | `https://example.com`           |
 
 ---
@@ -721,14 +721,14 @@ periodically.
 
 ```bash
 # Backend (from back/)
-php artisan serve --port=8001  # Start server on port 8001
+php artisan serve --port=8000  # Start server on port 8000
 php artisan route:list          # List registered routes
 php artisan config:clear       # Clear configuration cache
 php artisan migrate            # Run migrations
 php artisan db:seed            # Seed database
 
 # Frontend (from front/)
-pnpm run dev                   # Development server (port 8101)
+pnpm run dev                   # Development server (port 5173)
 pnpm run build                 # Production build (vue-tsc typecheck + Vite)
 
 # Root monorepo
@@ -736,9 +736,10 @@ pnpm run dev                   # Start frontend + backend concurrently
 pnpm run dev:stop              # Stop the local dev servers
 ```
 
-The development ports default to **8101** (frontend) and **8001** (backend) and
-are overridable with `FRONT_PORT` and `BACK_PORT`, for the case where another
-project already holds them:
+The development ports default to the ones the tools use out of the box,
+**5173** (frontend) and **8000** (backend), and are overridable with
+`FRONT_PORT` and `BACK_PORT`, for the case where another project already
+holds them:
 
 ```bash
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev

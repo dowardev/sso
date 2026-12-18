@@ -46,8 +46,8 @@ const getHeaders = () => {
   // `VerifyCsrfToken` and without Sanctum's stateful middleware, so the
   // header was dead weight. Worse, it was harmful: the Laravel web route
   // `/` sets an `XSRF-TOKEN` cookie, and cookies are scoped by host+path
-  // (not by port), so the frontend on `localhost:8101` picked up the cookie
-  // set by the backend on `localhost:8001` and started sending the header.
+  // (not by port), so the frontend on `localhost:5173` picked up the cookie
+  // set by the backend on `localhost:8000` and started sending the header.
   // That header is not in the CORS allow-list (`back/config/cors.php`), so
   // the preflight failed and the browser blocked every request with
   // `TypeError: Failed to fetch` — surfacing as a generic login error.

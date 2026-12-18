@@ -17,7 +17,7 @@ Access the production frontend at: [SSO Frontend](https://sso.example.com)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                      SSO FRONTEND                                │
-│              localhost:8101 (Ionic/Vue 8)                     │
+│              localhost:5173 (Ionic/Vue 8)                     │
 │                    ├─ Admin Panel                                │
 │                    ├─ Login/Register                             │
 │                    └─ OAuth Pages                               │
@@ -26,7 +26,7 @@ Access the production frontend at: [SSO Frontend](https://sso.example.com)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                       SSO BACKEND                                │
-│              localhost:8001 (Laravel 12)                       │
+│              localhost:8000 (Laravel 12)                       │
 │                    ├─ JWT Auth (RS256)                           │
 │                    ├─ OAuth2 + PKCE                              │
 │                    ├─ DPoP Proof Verification                    │
@@ -133,7 +133,7 @@ php artisan db:seed --class=RoleSeeder
 php artisan db:seed --class=SettingSeeder
 
 # Start server
-php artisan serve --port=8001
+php artisan serve --port=8000
 ```
 
 > **Note:** The first admin user is created via the setup wizard on first access (see [Initial Setup](#initial-setup-first-run)). `AdminUserSeeder` is omitted intentionally — use it only for manual dev seeding.
@@ -162,9 +162,9 @@ pnpm run dev       # Start both frontend and backend
 
 ### Overriding the development ports
 
-The defaults are the ports the project has always used: **8101** for the
-frontend and **8001** for the backend. `FRONT_PORT` and `BACK_PORT` override
-them when those ports are already taken by another project:
+The defaults are the ports Vite and Laravel use out of the box: **5173** for
+the frontend and **8000** for the backend. `FRONT_PORT` and `BACK_PORT`
+override them when those ports are already taken by another project:
 
 ```bash
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
@@ -209,10 +209,10 @@ On first access, the SSO server runs a setup wizard:
 
 | Variable                 | Description            | Example                 |
 | ------------------------ | ---------------------- | ----------------------- |
-| `APP_URL`                | Application URL        | `http://localhost:8001` |
+| `APP_URL`                | Application URL        | `http://localhost:8000` |
 | `DB_CONNECTION`          | Database driver        | `mysql`                 |
 | `CACHE_STORE`            | Cache driver           | `database`              |
-| `JWT_ISSUER`             | JWT issuer             | `http://localhost:8001` |
+| `JWT_ISSUER`             | JWT issuer             | `http://localhost:8000` |
 | `JWT_TOKEN_EXPIRATION`   | Token lifetime (sec)   | `3600`                  |
 | `JWT_REFRESH_EXPIRATION` | Refresh lifetime (sec) | `2592000`               |
 | `JWT_REFRESH_INACTIVITY` | Max inactivity (sec)   | `604800`                |
@@ -239,7 +239,7 @@ Vite automatically loads the correct environment file based on the command:
 ### 1. Direct Login (API)
 
 ```bash
-curl -X POST http://localhost:8001/api/login \
+curl -X POST http://localhost:8000/api/login \
   -H "Content-Type: application/json" \
   -d '{
     "email": "user@example.com",
@@ -264,7 +264,7 @@ curl -X POST http://localhost:8001/api/login \
 **Step 1 - Authorization Request (authenticated):**
 
 ```bash
-curl -X POST http://localhost:8001/api/oauth/authorize \
+curl -X POST http://localhost:8000/api/oauth/authorize \
   -H "Authorization: Bearer {user_jwt}" \
   -H "Content-Type: application/json" \
   -d '{
@@ -279,7 +279,7 @@ curl -X POST http://localhost:8001/api/oauth/authorize \
 **Step 2 - Token Exchange (public):**
 
 ```bash
-curl -X POST http://localhost:8001/api/oauth/token \
+curl -X POST http://localhost:8000/api/oauth/token \
   -H "Content-Type: application/json" \
   -d '{
     "code": "authorization_code",
@@ -354,7 +354,7 @@ Every application using this SSO must register as an **SSO Client** with a uniqu
 ### Create Client (Admin Only)
 
 ```bash
-curl -X POST http://localhost:8001/api/admin/clients \
+curl -X POST http://localhost:8000/api/admin/clients \
   -H "Authorization: Bearer {admin_token}" \
   -H "Content-Type: application/json" \
   -d '{
@@ -399,14 +399,14 @@ The frontend admin panel (`/admin`) provides a web interface to manage:
 
 ```bash
 # Backend
-php artisan serve --port=8001       # Start server
+php artisan serve --port=8000       # Start server
 php artisan route:list               # List routes
 php artisan db:seed                  # Seed database
 php artisan migrate                  # Run migrations
 php artisan config:clear             # Clear config cache
 
 # Frontend
-pnpm run dev                        # Development server (port 8101)
+pnpm run dev                        # Development server (port 5173)
 pnpm run build                      # Production build (vue-tsc typecheck + Vite)
 pnpm run lint                       # Lint (oxlint + ESLint)
 

@@ -85,8 +85,8 @@ class PasskeyService
         $this->factory->setAttestationStatementSupportManager($attestationStatementSupportManager);
 
         // Configure allowed origins (the browser origins driving WebAuthn)
-        $appUrl = config('app.url', 'http://localhost:8101');
-        $allowedOrigins = config('passkey.allowed_origins', ['http://localhost:8101']);
+        $appUrl = config('app.url', 'http://localhost:5173');
+        $allowedOrigins = config('passkey.allowed_origins', ['http://localhost:5173']);
         $this->factory->setAllowedOrigins($allowedOrigins, true);
 
         // Configure relying party ID

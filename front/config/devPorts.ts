@@ -1,14 +1,16 @@
 /**
  * The ports the local development servers listen on.
  *
- * The defaults are the ones the project has always used, so a clone works
- * without any extra configuration. `FRONT_PORT` and `BACK_PORT` override them
- * when the defaults are already taken by another project on the same machine,
- * which is the common case for anyone who develops several projects at once.
+ * The defaults are the ports Vite and Laravel use out of the box (5173 and
+ * 8000), so a clone works without any extra configuration and nothing has to
+ * be pinned to a port this project does not own. `FRONT_PORT` and `BACK_PORT`
+ * override them when those defaults are already taken by another project on
+ * the same machine, which is the common case for anyone who develops several
+ * projects at once.
  */
 
-export const DEFAULT_FRONT_PORT = 8101;
-export const DEFAULT_BACK_PORT = 8001;
+export const DEFAULT_FRONT_PORT = 5173;
+export const DEFAULT_BACK_PORT = 8000;
 
 export interface DevPorts {
   front: number;

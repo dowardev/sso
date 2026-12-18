@@ -6,8 +6,8 @@
 # its development servers, is left alone and reported. The supervisor that
 # keeps a server alive is stopped with it, so the port really becomes free.
 
-FRONT_PORT="${FRONT_PORT:-8101}"
-BACK_PORT="${BACK_PORT:-8001}"
+FRONT_PORT="${FRONT_PORT:-5173}"
+BACK_PORT="${BACK_PORT:-8000}"
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 # The command line of a process, with its arguments separated by spaces.

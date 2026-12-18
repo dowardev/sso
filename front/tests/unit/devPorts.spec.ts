@@ -13,9 +13,9 @@ import {
 } from '../../config/devPorts';
 
 describe('the development port resolution', () => {
-  it('falls back to the project defaults when the environment says nothing', () => {
-    expect(DEFAULT_FRONT_PORT).toBe(8101);
-    expect(DEFAULT_BACK_PORT).toBe(8001);
+  it('falls back to the Vite and Laravel defaults when the environment says nothing', () => {
+    expect(DEFAULT_FRONT_PORT).toBe(5173);
+    expect(DEFAULT_BACK_PORT).toBe(8000);
     expect(resolveDevPorts({ env: {} })).toEqual({
       front: DEFAULT_FRONT_PORT,
       back: DEFAULT_BACK_PORT,

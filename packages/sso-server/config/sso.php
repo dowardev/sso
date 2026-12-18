@@ -1,9 +1,9 @@
 <?php
 
 return [
-    'sso_url' => env('SSO_URL', 'http://localhost:8001/api'),
+    'sso_url' => env('SSO_URL', 'http://localhost:8000/api'),
 
-    'jwt_issuer' => env('SSO_JWT_ISSUER', 'http://localhost:8001'),
+    'jwt_issuer' => env('SSO_JWT_ISSUER', 'http://localhost:8000'),
 
     'jwks_cache_ttl' => (int) env('JWKS_CACHE_TTL', 3600),
 

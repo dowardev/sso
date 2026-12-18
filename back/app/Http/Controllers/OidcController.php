@@ -33,7 +33,7 @@ class OidcController extends Controller
      *
      * Endpoint URLs are derived from the current request's scheme + host so
      * the discovery doc stays correct regardless of whether the SSO is
-     * running at http://localhost:8001 locally, behind a reverse proxy that
+     * running at http://localhost:8000 locally, behind a reverse proxy that
      * terminates TLS, or behind a path-rewriting proxy. Hardcoding
      * config('app.url') would silently break any deployment where the SSO is
      * not the top of the request's host.
