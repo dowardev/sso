@@ -3,11 +3,24 @@
  *
  * The defaults are the ports Vite and Laravel use out of the box (5173 and
  * 8000), so a clone works without any extra configuration and nothing has to
- * be pinned to a port this project does not own. `FRONT_PORT` and `BACK_PORT`
- * override them when those defaults are already taken by another project on
- * the same machine, which is the common case for anyone who develops several
- * projects at once.
+ * be pinned to a port this project does not own.
+ *
+ * Each port has two places to live. The env file of the project (the one the
+ * setup script writes) is the default of this project, and the shell
+ * overrides it for a single run, which is what a developer needs when the
+ * default port is already taken by another project on the same machine. The
+ * shell wins, because an exported variable is the more explicit statement.
+ *
+ * Each port has one canonical value in its env file:
+ *
+ * - the frontend port lives in `FRONT_PORT`, in the env file of the frontend,
+ *   because that is the file the Vite configuration reads;
+ * - the backend port lives in `SERVER_PORT`, in the env file of the backend,
+ *   because that is the variable `artisan serve` reads itself.
  */
+
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export const DEFAULT_FRONT_PORT = 5173;
 export const DEFAULT_BACK_PORT = 8000;
@@ -15,6 +28,11 @@ export const DEFAULT_BACK_PORT = 8000;
 export interface DevPorts {
   front: number;
   back: number;
+}
+
+export interface PortEnv {
+  FRONT_PORT?: string;
+  BACK_PORT?: string;
 }
 
 function resolvePort(params: {
@@ -37,19 +55,127 @@ function resolvePort(params: {
   return parsed;
 }
 
-export function resolveDevPorts(params: { env: Record<string, string | undefined> }): DevPorts {
-  const { env } = params;
+/**
+ * The value of a port from the shell, or from the env file when the shell
+ * does not carry one. An empty value counts as no value, so an exported but
+ * empty variable does not hide the value of the env file.
+ */
+function pickPort(params: {
+  shell: PortEnv;
+  file: PortEnv;
+  key: 'FRONT_PORT' | 'BACK_PORT';
+}): string | undefined {
+  const { shell, file, key } = params;
+  const shellValue = shell[key];
+
+  if (shellValue !== undefined && shellValue.trim() !== '') {
+    return shellValue;
+  }
+
+  const fileValue = file[key];
+
+  return fileValue !== undefined && fileValue.trim() !== '' ? fileValue : undefined;
+}
+
+/**
+ * The value of a key in an env file of the project. Only the last
+ * occurrence counts, which is the one a reader sees, and the quotes around
+ * the value are removed. The `export` prefix is accepted, because dotenv
+ * accepts it and both Laravel and Vite read these files with dotenv: a
+ * reader that ignored it would disagree with the server it describes.
+ */
+export function readEnvFileValue(params: { file: string; key: string }): string | undefined {
+  const { file, key } = params;
+
+  if (!existsSync(file)) {
+    return undefined;
+  }
+
+  const pattern = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*)$`);
+  let found: string | undefined;
+
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const match = pattern.exec(line);
+
+    if (match) {
+      found = match[1].trim().replace(/^["'](.*)["']$/, '$1');
+    }
+  }
+
+  return found;
+}
+
+/**
+ * The env files of the backend, in the order Laravel reads them: the file of
+ * the mode when the environment names one, and the generic one otherwise.
+ */
+export function backendEnvFiles(params: { dir: string; appEnv?: string }): string[] {
+  const { dir, appEnv } = params;
+  const files: string[] = [];
+
+  if (appEnv) {
+    files.push(join(dir, `.env.${appEnv}`));
+  }
+
+  files.push(join(dir, '.env'));
+
+  return files;
+}
+
+/**
+ * The port of the frontend: the shell, then the env file of the frontend,
+ * then the default of the tool.
+ */
+export function resolveFrontPort(params: { shell: PortEnv; file: PortEnv }): number {
+  const { shell, file } = params;
+
+  return resolvePort({
+    value: pickPort({ shell, file, key: 'FRONT_PORT' }),
+    fallback: DEFAULT_FRONT_PORT,
+    name: 'FRONT_PORT',
+  });
+}
+
+/**
+ * The port of the backend: the shell, then the env file of the backend
+ * (`SERVER_PORT`, the variable `artisan serve` reads), then the default of
+ * the tool.
+ */
+export function resolveBackPort(params: { shell: PortEnv; backendDir?: string; appEnv?: string }): number {
+  const { shell, backendDir, appEnv } = params;
+  const shellValue = shell.BACK_PORT;
+
+  if (shellValue !== undefined && shellValue.trim() !== '') {
+    return resolvePort({ value: shellValue, fallback: DEFAULT_BACK_PORT, name: 'BACK_PORT' });
+  }
+
+  if (backendDir) {
+    for (const file of backendEnvFiles({ dir: backendDir, appEnv })) {
+      const value = readEnvFileValue({ file, key: 'SERVER_PORT' });
+
+      if (value !== undefined && value.trim() !== '') {
+        return resolvePort({ value, fallback: DEFAULT_BACK_PORT, name: 'SERVER_PORT' });
+      }
+    }
+  }
+
+  return DEFAULT_BACK_PORT;
+}
+
+/**
+ * The ports of both servers, with the shell in front of the env files.
+ */
+export function resolveDevPorts(params: {
+  shell?: PortEnv;
+  file?: PortEnv;
+  backendDir?: string;
+  appEnv?: string;
+}): DevPorts {
+  const shell = params.shell ?? {};
+  const file = params.file ?? {};
 
   return {
-    front: resolvePort({
-      value: env.FRONT_PORT,
-      fallback: DEFAULT_FRONT_PORT,
-      name: 'FRONT_PORT',
-    }),
-    back: resolvePort({
-      value: env.BACK_PORT,
-      fallback: DEFAULT_BACK_PORT,
-      name: 'BACK_PORT',
-    }),
+    front: resolveFrontPort({ shell, file }),
+    back: resolveBackPort({ shell, backendDir: params.backendDir, appEnv: params.appEnv }),
   };
 }

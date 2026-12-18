@@ -163,12 +163,26 @@ pnpm run dev       # Start both frontend and backend
 ### Overriding the development ports
 
 The defaults are the ports Vite and Laravel use out of the box: **5173** for
-the frontend and **8000** for the backend. `FRONT_PORT` and `BACK_PORT`
-override them when those ports are already taken by another project:
+the frontend and **8000** for the backend.
+
+Each port has its own place to live, and the value that wins is the one
+read first:
+
+1. The shell, for a single run. `FRONT_PORT` and `BACK_PORT` override
+   everything else, which is what a developer needs when the port of the
+   project is already taken by another project on the same machine:
 
 ```bash
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 ```
+
+2. The env file of the project, which is the default of the project. The
+   setup script writes the port there, so the value survives every run:
+   `FRONT_PORT` in `front/.env.development` (read by the Vite configuration)
+   and `SERVER_PORT` in `back/.env` (the variable `artisan serve` reads
+   itself).
+3. The default of the tool, **5173** for the frontend and **8000** for the
+   backend, when neither the shell nor the env file names a port.
 
 The frontend refuses to start when its port is occupied instead of moving to
 the next free port: a second instance that silently listens somewhere else
@@ -186,6 +200,9 @@ To stop a run that is still holding the ports:
 ```bash
 pnpm run dev:stop
 ```
+
+The stop script resolves the ports the same way, so it stops the servers that
+were actually started.
 
 ---
 
@@ -411,7 +428,7 @@ pnpm run build                      # Production build (vue-tsc typecheck + Vite
 pnpm run lint                       # Lint (oxlint + ESLint)
 
 # Root monorepo
-pnpm run dev:stop                   # Stop the local dev servers (FRONT_PORT/BACK_PORT)
+pnpm run dev:stop                   # Stop the local dev servers (same ports the run used)
 ```
 
 ---

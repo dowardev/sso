@@ -17,8 +17,9 @@
  * behaviour of the runner.
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const repoRoot = resolve(__dirname, '..', '..', '..');
@@ -53,6 +54,28 @@ const discoveryTools = ['lsof', 'fuser'].filter((tool) =>
 
 const children: ChildProcessWithoutNullStreams[] = [];
 const listenerPids: number[] = [];
+const scratchDirs: string[] = [];
+
+/**
+ * A file with the values of the env file of the project, so the test can
+ * decide which port the servers were started with. The raw form lets the
+ * test write the file the way dotenv accepts it, with the `export` prefix.
+ */
+function writeEnvFile(params: { values?: Record<string, string>; raw?: string }): string {
+  const dir = mkdtempSync(join(tmpdir(), 'dev-stop-'));
+
+  scratchDirs.push(dir);
+
+  const file = join(dir, 'ports');
+
+  const content =
+    params.raw ??
+    Object.entries(params.values ?? {}).map(([key, value]) => `${key}=${value}\n`).join('');
+
+  writeFileSync(file, content);
+
+  return file;
+}
 
 afterEach(() => {
   for (const child of children.splice(0)) {
@@ -65,6 +88,10 @@ afterEach(() => {
     } catch {
       // The listener is already gone, which is what most of the tests want.
     }
+  }
+
+  for (const dir of scratchDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -123,11 +150,28 @@ async function startListener(params: { argv0: string; cwd: string }): Promise<{ 
 }
 
 /** Runs the stop script against one port and resolves with its result. */
-function runStop(params: { port: number }): Promise<{ code: number; output: string }> {
+function runStop(params: {
+  port: number;
+  env?: Record<string, string | undefined>;
+}): Promise<{ code: number; output: string }> {
   return new Promise((resolveRun) => {
+    const env: Record<string, string> = {
+      ...(process.env as Record<string, string>),
+      FRONT_PORT: String(params.port),
+      BACK_PORT: '1',
+    };
+
+    for (const [key, value] of Object.entries(params.env ?? {})) {
+      if (value === undefined) {
+        delete env[key];
+      } else {
+        env[key] = value;
+      }
+    }
+
     const child = spawn('sh', [script], {
       cwd: repoRoot,
-      env: { ...process.env, FRONT_PORT: String(params.port), BACK_PORT: '1' },
+      env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
@@ -198,6 +242,64 @@ describe.skipIf(discoveryTools.length === 0)('the development stop script', () =
 
     expect(client.exitCode === null && client.signalCode === null).toBe(true);
     expect(result.code).toBe(1);
+  }, 20000);
+
+  it('stops a development server on the port of the env file when the shell says nothing', async () => {
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
+    const envFile = writeEnvFile({ values: { FRONT_PORT: String(port) } });
+
+    const result = await runStop({
+      port,
+      env: { FRONT_PORT: undefined, FRONT_ENV_FILES: envFile },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
+
+  it('keeps the port of the shell over the port of the env file', async () => {
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
+    const envFile = writeEnvFile({ values: { FRONT_PORT: '5999' } });
+
+    const result = await runStop({
+      port,
+      env: { FRONT_ENV_FILES: envFile },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+    // The port of the env file is not the one that was checked.
+    expect(result.output).not.toMatch(/port 5999/);
+  }, 20000);
+
+  it('stops the backend on the port of its env file, which is the one artisan serve reads', async () => {
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
+    const envFile = writeEnvFile({ values: { SERVER_PORT: String(port) } });
+
+    const result = await runStop({
+      port,
+      env: { BACK_PORT: undefined, BACK_ENV_FILES: envFile },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
+
+  it('reads a port of the env file that carries the export prefix, because dotenv accepts it', async () => {
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
+    const envFile = writeEnvFile({ raw: `export FRONT_PORT=${port}\n` });
+
+    const result = await runStop({
+      port,
+      env: { FRONT_PORT: undefined, FRONT_ENV_FILES: envFile },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
   }, 20000);
 });
 

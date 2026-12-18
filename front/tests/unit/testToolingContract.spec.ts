@@ -21,6 +21,12 @@ function parseSource(params: { source: string; fileName: string }): ts.SourceFil
   return ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
 
+/**
+ * The object that carries the settings of the configuration. It is either the
+ * argument of `defineConfig` or the object that the function it receives
+ * returns, which is the shape a configuration takes when it has to read the
+ * environment.
+ */
 function viteConfigObject(params: { file: ts.SourceFile }): ts.ObjectLiteralExpression {
   const { file } = params;
   let config: ts.ObjectLiteralExpression | undefined;
@@ -41,6 +47,15 @@ function viteConfigObject(params: { file: ts.SourceFile }): ts.ObjectLiteralExpr
         config = argument;
         return;
       }
+
+      if (argument && (ts.isArrowFunction(argument) || ts.isFunctionExpression(argument))) {
+        const returned = returnedObject({ node: argument });
+
+        if (returned) {
+          config = returned;
+          return;
+        }
+      }
     }
 
     ts.forEachChild(node, visit);
@@ -53,6 +68,31 @@ function viteConfigObject(params: { file: ts.SourceFile }): ts.ObjectLiteralExpr
   }
 
   return config;
+}
+
+/** The object that a function returns. */
+function returnedObject(params: {
+  node: ts.ArrowFunction | ts.FunctionExpression;
+}): ts.ObjectLiteralExpression | undefined {
+  const { node } = params;
+  let found: ts.ObjectLiteralExpression | undefined;
+
+  const visit = (child: ts.Node): void => {
+    if (found) {
+      return;
+    }
+
+    if (ts.isReturnStatement(child) && child.expression && ts.isObjectLiteralExpression(child.expression)) {
+      found = child.expression;
+      return;
+    }
+
+    ts.forEachChild(child, visit);
+  };
+
+  ts.forEachChild(node, visit);
+
+  return found;
 }
 
 function propertyOf(params: {

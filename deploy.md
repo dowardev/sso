@@ -737,9 +737,11 @@ pnpm run dev:stop              # Stop the local dev servers
 ```
 
 The development ports default to the ones the tools use out of the box,
-**5173** (frontend) and **8000** (backend), and are overridable with
-`FRONT_PORT` and `BACK_PORT`, for the case where another project already
-holds them:
+**5173** (frontend) and **8000** (backend). Each port lives in the env file
+of the project, which the setup script writes: `FRONT_PORT` in
+`front/.env.development` and `SERVER_PORT` in `back/.env`. The shell
+overrides that value for a single run, for the case where another project
+already holds the port:
 
 ```bash
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev

@@ -5,10 +5,106 @@
 # merely holds the port, or that runs from the repository without being one of
 # its development servers, is left alone and reported. The supervisor that
 # keeps a server alive is stopped with it, so the port really becomes free.
+#
+# The ports are the ones the servers were started with: the shell first, then
+# the env file of the project (the frontend one for the Vite server, the
+# backend one for `artisan serve`), then the default of the tool.
 
-FRONT_PORT="${FRONT_PORT:-5173}"
-BACK_PORT="${BACK_PORT:-8000}"
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+DEFAULT_FRONT_PORT=5173
+DEFAULT_BACK_PORT=8000
+
+# The env files of the project, in the order Vite reads them: the file of the
+# mode wins over the generic one.
+FRONT_ENV_FILES="${FRONT_ENV_FILES:-$PROJECT_ROOT/front/.env.development.local $PROJECT_ROOT/front/.env.development $PROJECT_ROOT/front/.env.local $PROJECT_ROOT/front/.env}"
+
+# The env file of the backend. Laravel reads `back/.env`, unless the
+# environment names another mode and that file exists.
+if [ -z "${BACK_ENV_FILES:-}" ]; then
+  if [ -n "${APP_ENV:-}" ]; then
+    BACK_ENV_FILES="$PROJECT_ROOT/back/.env.${APP_ENV} $PROJECT_ROOT/back/.env"
+  else
+    BACK_ENV_FILES="$PROJECT_ROOT/back/.env"
+  fi
+fi
+
+# The value of a key in an env file, without the quotes around it. The
+# `export` prefix is accepted, because dotenv accepts it and both Laravel and
+# Vite read these files with dotenv.
+env_value() {
+  env_file="$1"
+  env_key="$2"
+
+  [ -f "$env_file" ] || return 0
+
+  env_val="$(sed -e 's/^[[:space:]]*export[[:space:]]\{1,\}//' -e "s/^[[:space:]]*${env_key}[[:space:]]*=[[:space:]]*//p" -n "$env_file" 2>/dev/null | tail -n 1)"
+  env_val="$(printf '%s' "$env_val" | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")"
+
+  printf '%s' "$env_val"
+}
+
+# Whether a value is a port.
+valid_port() {
+  case "$1" in
+    '' | *[!0-9]*) return 1 ;;
+  esac
+
+  [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+# The port of the frontend: the shell, then the env file, then the default.
+front_port() {
+  if [ -n "${FRONT_PORT:-}" ]; then
+    if valid_port "$FRONT_PORT"; then
+      printf '%s' "$FRONT_PORT"
+      return 0
+    fi
+
+    echo "dev-stop: ignoring the invalid FRONT_PORT value \"$FRONT_PORT\"" >&2
+  fi
+
+  # The list is split on purpose: every entry is one path.
+  # shellcheck disable=SC2086
+  for env_file in $FRONT_ENV_FILES; do
+    port_val="$(env_value "$env_file" FRONT_PORT)"
+
+    if valid_port "$port_val"; then
+      printf '%s' "$port_val"
+      return 0
+    fi
+  done
+
+  printf '%s' "$DEFAULT_FRONT_PORT"
+}
+
+# The port of the backend: the shell, then the env file, then the default.
+back_port() {
+  if [ -n "${BACK_PORT:-}" ]; then
+    if valid_port "$BACK_PORT"; then
+      printf '%s' "$BACK_PORT"
+      return 0
+    fi
+
+    echo "dev-stop: ignoring the invalid BACK_PORT value \"$BACK_PORT\"" >&2
+  fi
+
+  # The list is split on purpose: every entry is one path.
+  # shellcheck disable=SC2086
+  for env_file in $BACK_ENV_FILES; do
+    port_val="$(env_value "$env_file" SERVER_PORT)"
+
+    if valid_port "$port_val"; then
+      printf '%s' "$port_val"
+      return 0
+    fi
+  done
+
+  printf '%s' "$DEFAULT_BACK_PORT"
+}
+
+FRONT_PORT="$(front_port)"
+BACK_PORT="$(back_port)"
 
 # The command line of a process, with its arguments separated by spaces.
 process_cmd() {

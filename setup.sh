@@ -145,6 +145,18 @@ normalize_url() {
     echo "$value"
 }
 
+# The port of a URL, empty when the URL does not carry one.
+url_port() {
+    local value="$1"
+    local port
+    port="$(echo "$value" | sed -E 's|^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*:([0-9]+).*|\1|')"
+    # When the pattern did not match, the URL has no port.
+    if [ "$port" = "$value" ]; then
+        port=""
+    fi
+    printf '%s' "$port"
+}
+
 detect_hosting() {
     if [ -d "/usr/local/cpanel" ] || [ -n "${CPANEL:-}" ]; then
         echo "shared"
@@ -419,6 +431,13 @@ configure_backend() {
     sed_set ".env" "APP_URL" "$app_url"
     sed_set ".env" "FRONTEND_URL" "$frontend_url"
     sed_set ".env" "SANCTUM_STATEFUL_DOMAINS" "$sanctum_stateful_domains"
+    # The port of the development server. `artisan serve` reads it from
+    # SERVER_PORT, so it is the default of the project and an explicit
+    # BACK_PORT overrides it for a single run.
+    local server_port
+    server_port="${BACK_PORT:-$(url_port "$app_url")}"
+    [ -n "$server_port" ] || server_port="8000"
+    sed_set ".env" "SERVER_PORT" "$server_port"
     sed_set ".env" "DB_CONNECTION" "$db_connection"
     sed_set ".env" "DB_HOST" "$db_host"
     sed_set ".env" "DB_PORT" "$db_port"
@@ -675,6 +694,15 @@ configure_frontend() {
     api_url="$(ask "VITE_API_URL" "$default_api_url")"
     # Persist immediately so a cancelled/failed run keeps the answered value.
     sed_set "$target_file" "VITE_API_URL" "$api_url"
+
+    # The port of the development server. The Vite configuration reads it
+    # from this file, so it is the default of the project and an explicit
+    # FRONT_PORT overrides it for a single run.
+    local frontend_url front_port
+    frontend_url="$(grep -E "^FRONTEND_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "")"
+    front_port="${FRONT_PORT:-$(url_port "$frontend_url")}"
+    [ -n "$front_port" ] || front_port="5173"
+    sed_set "$target_file" "FRONT_PORT" "$front_port"
 
     log_ok "Frontend configured"
     cd "$SCRIPT_DIR"

@@ -19,6 +19,9 @@ pnpm run dev:front  # Vite dev server
 pnpm run dev:back  # php artisan serve --port=8000
 
 # Use other ports when the defaults are taken (defaults: 5173 / 8000)
+# The env file of the project carries the default of each port
+# (FRONT_PORT in front/.env.development, SERVER_PORT in back/.env) and
+# the shell overrides it for a single run.
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 
 # Stop the local dev servers
@@ -100,6 +103,10 @@ cd front && pnpm run lint
 - Frontend dev server runs on **port 5173** (the Vite default); both ports are overridable with
   `FRONT_PORT` and `BACK_PORT`. The Vite server uses `strictPort`, so a run
   whose port is taken fails instead of listening somewhere else
+- Each port has two places to live: the env file of the project is its
+  default (`FRONT_PORT` in `front/.env.development`, read by the Vite
+  configuration; `SERVER_PORT` in `back/.env`, the variable `artisan serve`
+  reads itself), and the shell overrides it for a single run. The shell wins
 - Backend requires **PHP 8.3+** (`back/composer.json` pins `^8.3`); the CI pipeline runs the suite on PHP 8.4
 - JWT uses RS256; keys must exist in `back/keys/` before token generation
 - Frontend build (`pnpm run build`) runs **vue-tsc** (typecheck) before the Vite build;
