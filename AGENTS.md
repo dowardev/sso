@@ -104,9 +104,11 @@ cd front && pnpm run lint
   `FRONT_PORT` and `BACK_PORT`. The Vite server uses `strictPort`, so a run
   whose port is taken fails instead of listening somewhere else
 - The frontend is started by the Ionic CLI, which always passes its own
-  `--port` to Vite (8100 by default). `front/scripts/ionic-serve.mjs` resolves
-  the port of the project and hands it to the CLI, so `ionic serve` and
-  `pnpm run dev` listen on the same port
+  `--port` to Vite (8100 by default). The `serve:before` hook of
+  `front/ionic.config.json` (`front/scripts/ionic-serve-before.js`) gives the
+  CLI the port of the project before it computes the final one, and
+  `front/scripts/ionic-serve.mjs` does the same for `pnpm run dev`, so a
+  direct `ionic serve` and `pnpm run dev` listen on the same port
 - Each port has two places to live: the env file of the project is its
   default (`FRONT_PORT` in `front/.env.development`, read by the Vite
   configuration; `SERVER_PORT` in `back/.env`, the variable `artisan serve`

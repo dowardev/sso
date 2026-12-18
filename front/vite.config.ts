@@ -7,7 +7,7 @@ import { defineConfig, loadEnv } from 'vite';
 import { resolveDevPorts } from './config/devPorts';
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   // Vite only exposes the variables of the env files that carry the VITE_
   // prefix, so the ports are read explicitly. The env files of the project
   // are the default and the shell overrides them for a single run.
@@ -24,6 +24,21 @@ export default defineConfig(({ mode }) => {
     backendDir: path.resolve(__dirname, '../back'),
     appEnv: process.env.APP_ENV,
   });
+
+  // The Ionic CLI hands the port to Vite through the PORT variable. The
+  // `serve:before` hook of `ionic.config.json` gives it the port of this
+  // project, so the two normally agree. When they do not, the developer is
+  // running a server that the backend of this project does not know about,
+  // so the run says so.
+  const imposedPort = command === 'serve' ? process.env.PORT : undefined;
+
+  if (imposedPort && Number(imposedPort) !== devPorts.front) {
+    console.warn(
+      `[warn] The development server is on port ${imposedPort}, which is not the port of this project (${devPorts.front}).\n` +
+        '[warn] The URL of the frontend and the stateful domains of Sanctum follow the port of this project.\n' +
+        '[warn] Start the frontend without a port argument, or with `pnpm run dev`, to use the port of this project.',
+    );
+  }
 
   return {
     plugins: [vue(), legacy()],

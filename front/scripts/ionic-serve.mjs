@@ -8,16 +8,18 @@
  * resolves the port with the same rules as the Vite configuration - the
  * shell, then the env file of the frontend, then the default of Vite - and
  * gives that port to the CLI.
+ *
+ * The `serve:before` hook of `ionic.config.json` does the same for a direct
+ * `ionic serve`, which never goes through this script. Both paths resolve
+ * the same port, and both refuse to start when that port is taken.
  */
 /* global process */
 import { spawn } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
-import { loadEnv } from 'vite';
+import { assertPortAvailable, FRONT_DIR, resolveIonicPort } from './ionic-port.mjs';
 
-import { resolveFrontPort } from '../config/devPorts.ts';
-
-export const FRONT_DIR = fileURLToPath(new URL('..', import.meta.url));
+export { resolveIonicPort };
 
 /**
  * The arguments of the Ionic CLI, with the resolved port.
@@ -28,20 +30,11 @@ export function buildServeArgs(params) {
   return ['serve', '--port', String(port), ...extra];
 }
 
-/**
- * The port of the frontend: the shell, then the env file of the frontend,
- * then the default of Vite.
- */
-export function resolveIonicPort(params = {}) {
-  const { shell = process.env, dir = FRONT_DIR, mode = 'development' } = params;
-  const file = loadEnv(mode, dir, '');
-
-  return resolveFrontPort({ shell, file });
-}
-
-function main() {
+async function main() {
   const port = resolveIonicPort();
   const args = buildServeArgs({ port, extra: process.argv.slice(2) });
+
+  await assertPortAvailable({ port });
 
   console.log(`ionic-serve: the Ionic development server starts on port ${port}`);
 
@@ -76,5 +69,8 @@ function main() {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  main();
+  main().catch((error) => {
+    console.error(`ionic-serve: ${error.message}`);
+    process.exit(1);
+  });
 }

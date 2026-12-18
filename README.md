@@ -167,9 +167,11 @@ the frontend and **8000** for the backend.
 
 The frontend is served by the Ionic CLI (`ionic serve`), the way an Ionic
 app is served. The CLI always hands its own `--port` to Vite (8100 by
-default), so the project resolves the port first and gives it to the CLI:
-the frontend listens on the port described below, not on the default of the
-CLI.
+default), so the project resolves the port before the server starts: the
+`serve:before` hook of `front/ionic.config.json` gives the CLI the port of
+the project, and `front/scripts/ionic-serve.mjs` does the same for
+`pnpm run dev`. A direct `ionic serve` and `pnpm run dev` therefore listen
+on the same port, and not on the default of the CLI.
 
 Each port has its own place to live, and the value that wins is the one
 read first:

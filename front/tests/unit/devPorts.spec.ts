@@ -258,4 +258,30 @@ describe('the Vite development server', () => {
 
     expect(proxy?.['/api'].target).toBe('http://localhost:9999');
   });
+
+  it('warns when the server is started on a port that is not the one of the project', async () => {
+    vi.stubEnv('FRONT_PORT', '5173');
+    vi.stubEnv('PORT', '8100');
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await loadConfig();
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('8100'));
+
+    warn.mockRestore();
+  });
+
+  it('does not warn when the server is started on the port of the project', async () => {
+    vi.stubEnv('FRONT_PORT', '5173');
+    vi.stubEnv('PORT', '5173');
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await loadConfig();
+
+    expect(warn).not.toHaveBeenCalled();
+
+    warn.mockRestore();
+  });
 });
