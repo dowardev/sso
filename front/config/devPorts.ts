@@ -19,7 +19,7 @@
  *   because that is the variable `artisan serve` reads itself.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const DEFAULT_FRONT_PORT = 5173;
@@ -103,6 +103,80 @@ export function readEnvFileValue(params: { file: string; key: string }): string 
   }
 
   return found;
+}
+
+/**
+ * The env files of the frontend, in the order Vite reads them: the generic
+ * one, its local variant, the one of the mode and its local variant. The
+ * last one that declares a key is the one a reader sees, so that is the
+ * order the source of a port is looked up in.
+ */
+export function frontEnvFiles(params: { dir: string; mode: string }): string[] {
+  const { dir, mode } = params;
+
+  return [
+    join(dir, '.env'),
+    join(dir, '.env.local'),
+    join(dir, `.env.${mode}`),
+    join(dir, `.env.${mode}.local`),
+  ];
+}
+
+/**
+ * The templates of the env files of the frontend. A template is a file that
+ * the servers never read: it is the seed of a real env file, not the env
+ * file itself. A developer who edits one expects the change to take
+ * effect, so the entry points of the frontend say when a template declares
+ * a port that the running server does not use.
+ */
+export function frontEnvTemplates(params: { dir: string }): string[] {
+  const { dir } = params;
+
+  if (!existsSync(dir)) {
+    return [];
+  }
+
+  return readdirSync(dir)
+    .filter((name) => /^\.env.*\.example$/.test(name))
+    .sort()
+    .map((name) => join(dir, name));
+}
+
+/**
+ * Where the port of the frontend comes from: the shell, one of the env
+ * files of the frontend, or the default of Vite. It answers the question a
+ * developer asks when the port is not the one they expected: which file
+ * carries the value that the server actually used.
+ */
+export interface FrontPortOrigin {
+  source: 'shell' | 'file' | 'default';
+  file?: string;
+  value?: string;
+}
+
+export function resolveFrontPortOrigin(params: {
+  shell: PortEnv;
+  files?: string[];
+}): FrontPortOrigin {
+  const { shell, files = [] } = params;
+
+  const shellValue = shell.FRONT_PORT;
+
+  if (shellValue !== undefined && shellValue.trim() !== '') {
+    return { source: 'shell', value: shellValue.trim() };
+  }
+
+  let origin: FrontPortOrigin = { source: 'default' };
+
+  for (const file of files) {
+    const value = readEnvFileValue({ file, key: 'FRONT_PORT' });
+
+    if (value !== undefined && value.trim() !== '') {
+      origin = { source: 'file', file, value: value.trim() };
+    }
+  }
+
+  return origin;
 }
 
 /**

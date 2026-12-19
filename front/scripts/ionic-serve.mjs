@@ -17,7 +17,14 @@
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-import { assertPortAvailable, FRONT_DIR, resolveIonicPort } from './ionic-port.mjs';
+import {
+  assertPortAvailable,
+  describeIonicPort,
+  formatPortReport,
+  formatTemplateWarning,
+  FRONT_DIR,
+  resolveIonicPort,
+} from './ionic-port.mjs';
 
 export { resolveIonicPort };
 
@@ -31,12 +38,16 @@ export function buildServeArgs(params) {
 }
 
 async function main() {
-  const port = resolveIonicPort();
+  const { port, origin, templates } = describeIonicPort();
   const args = buildServeArgs({ port, extra: process.argv.slice(2) });
 
   await assertPortAvailable({ port });
 
-  console.log(`ionic-serve: the Ionic development server starts on port ${port}`);
+  console.log(`ionic-serve: ${formatPortReport({ port, origin })}`);
+
+  for (const template of templates) {
+    console.warn(`ionic-serve: ${formatTemplateWarning({ template, origin })}`);
+  }
 
   const child = spawn('ionic', args, { cwd: FRONT_DIR, stdio: 'inherit' });
 

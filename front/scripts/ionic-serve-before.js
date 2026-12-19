@@ -18,7 +18,13 @@
  * CLI, which is the only place where an explicit port appears.
  */
 /* global process */
-import { assertPortAvailable, resolveIonicPort } from './ionic-port.mjs';
+import {
+  assertPortAvailable,
+  describeIonicPort,
+  formatPortReport,
+  formatTemplateWarning,
+  resolveIonicPort,
+} from './ionic-port.mjs';
 
 /**
  * Whether the port was given in the command line.
@@ -49,9 +55,15 @@ export default async function serveBefore(input, params = {}) {
     return;
   }
 
-  const port = resolveHookPort(params);
+  const { port, origin, templates } = describeIonicPort(params);
 
   await assertPortAvailable({ port });
+
+  console.log(formatPortReport({ port, origin }));
+
+  for (const template of templates) {
+    console.warn(formatTemplateWarning({ template, origin }));
+  }
 
   serve.port = port;
 }

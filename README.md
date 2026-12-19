@@ -192,6 +192,26 @@ FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 3. The default of the tool, **5173** for the frontend and **8000** for the
    backend, when neither the shell nor the env file names a port.
 
+The env file that the frontend reads is `front/.env.development` in
+development mode, and `front/.env.production` in production mode. The
+`.env*.example` files next to them are templates: they are the seed of a
+real env file and no server ever reads them, so a change made only to a
+template changes nothing. The entry points of the frontend say where the
+port in use comes from, so the file that is really in charge is never a
+guess:
+
+```text
+ionic-serve: the frontend port is 5173 (from front/.env.development)
+```
+
+When a template declares a port that is not the one in use, the same entry
+point warns about it and names the file the frontend reads.
+
+To keep a different port for good, change `FRONT_PORT` in
+`front/.env.development` (the setup script writes that file from the
+`FRONTEND_URL` of the backend, so the two entries below have to follow) or
+start a single run with `FRONT_PORT=5174 pnpm run dev`.
+
 Both variables describe a development server, so the setup script only
 writes them in development mode. In production the API runs behind nginx and
 the frontend is served as a static bundle: no port is part of that contract,

@@ -12,11 +12,18 @@
  */
 /* global process */
 import { createServer } from 'node:net';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { loadEnv } from 'vite';
 
-import { resolveFrontPort } from '../config/devPorts.ts';
+import {
+  frontEnvFiles,
+  frontEnvTemplates,
+  readEnvFileValue,
+  resolveFrontPort,
+  resolveFrontPortOrigin,
+} from '../config/devPorts.ts';
 
 export const FRONT_DIR = fileURLToPath(new URL('..', import.meta.url));
 
@@ -29,6 +36,121 @@ export function resolveIonicPort(params = {}) {
   const file = loadEnv(mode, dir, '');
 
   return resolveFrontPort({ shell, file });
+}
+
+/**
+ * The path of a file as the developer knows it: relative to the frontend of
+ * the repository, so the line names the file the developer has to edit.
+ *
+ * @param {{ file: string | undefined }} params
+ * @returns {string | undefined}
+ */
+function displayPath(params) {
+  const { file } = params;
+
+  if (!file) {
+    return file;
+  }
+
+  const inside = relative(FRONT_DIR, file);
+
+  return inside && !inside.startsWith('..') ? join('front', inside) : file;
+}
+
+/**
+ * The port of the frontend and where it comes from.
+ *
+ * The origin is what a developer needs when the port is not the one they
+ * expected: the name of the file that carries the value the server used,
+ * the shell when it overrides the file, or the default of Vite when no file
+ * declares it. The templates are the env files the frontend never reads,
+ * with the port they declare when that port is not the one in use: a
+ * template edited by mistake looks exactly like a working configuration
+ * until a server refuses to start on the expected port.
+ */
+export function describeIonicPort(params = {}) {
+  const { shell = process.env, dir = FRONT_DIR, mode = 'development' } = params;
+
+  const file = loadEnv(mode, dir, '');
+  const port = resolveFrontPort({ shell, file });
+
+  const files = frontEnvFiles({ dir, mode });
+  const origin = resolveFrontPortOrigin({ shell, files });
+
+  const templates = frontEnvTemplates({ dir })
+    .map((template) => ({
+      file: template,
+      value: readEnvFileValue({ file: template, key: 'FRONT_PORT' }),
+    }))
+    .filter((template) => {
+      const value = template.value?.trim();
+
+      if (!value || value === String(port)) {
+        return false;
+      }
+
+      // The template of the file that carries the port is the seed of that
+      // file, not another candidate: a local port that differs from the
+      // template is a deliberate choice, not a mistake.
+      return origin.source !== 'file' || template.file !== `${origin.file}.example`;
+    })
+    .map((template) => ({ ...template, display: displayPath({ file: template.file }) }));
+
+  return {
+    port,
+    origin: { ...origin, display: displayPath({ file: origin.file }) },
+    templates,
+  };
+}
+
+/**
+ * The origin of the port, in a sentence a developer can act on.
+ */
+export function formatPortOrigin(params = {}) {
+  const { origin = { source: 'default' } } = params;
+
+  if (origin.source === 'shell') {
+    return 'the shell (FRONT_PORT)';
+  }
+
+  if (origin.source === 'file') {
+    return origin.display ?? origin.file ?? 'the env file of the frontend';
+  }
+
+  return 'the default of Vite';
+}
+
+/**
+ * The line the entry points of the frontend print before they start the
+ * server, so the port in use and its origin are always visible.
+ */
+export function formatPortReport(params = {}) {
+  const { port, origin } = params;
+
+  return `the frontend port is ${port} (from ${formatPortOrigin({ origin })})`;
+}
+
+/**
+ * The warning about the templates that the frontend does not read.
+ */
+export function formatTemplateWarning(params = {}) {
+  const { template, origin } = params;
+
+  let source;
+
+  if (origin?.source === 'file') {
+    source = `it reads ${origin.display ?? origin.file}`;
+  } else if (origin?.source === 'shell') {
+    source = `the shell overrides it with FRONT_PORT=${origin.value}`;
+  } else {
+    source = 'no env file of the frontend declares FRONT_PORT';
+  }
+
+  return (
+    `${template.display ?? template.file} declares FRONT_PORT=${template.value}, but the frontend ` +
+    `does not read that file in development mode: ${source}. Edit the file the frontend reads, or ` +
+    `start this one with FRONT_PORT=${template.value}.`
+  );
 }
 
 /**

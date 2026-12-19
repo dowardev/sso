@@ -113,6 +113,12 @@ cd front && pnpm run lint
   default (`FRONT_PORT` in `front/.env.development`, read by the Vite
   configuration; `SERVER_PORT` in `back/.env`, the variable `artisan serve`
   reads itself), and the shell overrides it for a single run. The shell wins
+- The env file the frontend reads is `front/.env.development` (development)
+  or `front/.env.production` (production). The `.env*.example` files next to
+  them are templates and no server reads them: editing one alone changes
+  nothing. The entry points of the frontend print the port and the file it
+  comes from, and warn when a template declares a port that is not the one
+  in use
 - Both port variables describe a development server, so the setup script
   writes them only in development mode. In production the API runs behind
   nginx and the frontend is a static bundle: the env files carry the real

@@ -747,6 +747,13 @@ already holds the port:
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 ```
 
+The env file the frontend reads is `front/.env.development` in development
+mode and `front/.env.production` in production mode. The `.env*.example`
+files next to them are templates, and no server reads them: a port changed
+only in a template changes nothing. The entry points of the frontend print
+the port in use and the file it comes from, and warn when a template
+declares a port that is not the one in use.
+
 The frontend is served by the Ionic CLI, which always passes its own
 `--port` to Vite (8100 by default). The `serve:before` hook of
 `front/ionic.config.json` (`front/scripts/ionic-serve-before.js`) gives the
