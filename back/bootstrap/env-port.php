@@ -20,7 +20,6 @@
  * `back/.env`. Laravel does not overwrite a variable that is already set, so
  * the port of the file of the mode survives the generic file.
  */
-
 if (! function_exists('sso_env_port_value')) {
     /**
      * Read a variable of the environment of the process.
