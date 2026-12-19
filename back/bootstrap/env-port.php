@@ -12,8 +12,12 @@
  *   1. The `--port` option of `artisan serve`: an explicit request wins.
  *   2. `SERVER_PORT` in the environment of the process: the shell of the developer.
  *   3. `SERVER_PORT` in the env file of the mode: the file of the mode decides.
- *   4. `SERVER_PORT` in `back/.env`: the generic file, read by Laravel itself.
+ *   4. `SERVER_PORT` in `back/.env`: the generic file, the fallback.
  *   5. 8000: the default of Laravel.
+ *
+ * A value that is not a port is ignored: an invalid declaration never decides
+ * anything, and the next source of the precedence is consulted. The origin of
+ * the value is reported, so a port that was ignored is visible.
  *
  * This file runs BEFORE Laravel loads any env file (see bootstrap/app.php), so
  * the value it resolves is already in the environment when Laravel loads
@@ -56,11 +60,45 @@ if (! function_exists('sso_env_port_mode')) {
 
 if (! function_exists('sso_env_port_file')) {
     /**
-     * The env file of the mode: the only file that decides the port.
+     * The env file of the mode: the file that decides the port.
      */
     function sso_env_port_file(string $mode): string
     {
         return dirname(__DIR__).'/.env.'.$mode;
+    }
+}
+
+if (! function_exists('sso_env_port_generic_file')) {
+    /**
+     * The generic env file of the backend: the fallback of the file of the
+     * mode, and the file Laravel reads when there is no file of the mode.
+     */
+    function sso_env_port_generic_file(): string
+    {
+        return dirname(__DIR__).'/.env';
+    }
+}
+
+if (! function_exists('sso_env_port_strip_comment')) {
+    /**
+     * The value of a declaration, the way dotenv reads it.
+     *
+     * An unquoted value ends at the first space or `#`, so
+     * `SERVER_PORT=4000 # the port` declares 4000 and not "4000 # the port".
+     * A quoted value keeps everything inside its quotes.
+     */
+    function sso_env_port_strip_comment(string $value): string
+    {
+        $value = trim($value);
+
+        if ($value !== '' && ($value[0] === '"' || $value[0] === "'")) {
+            $quote = $value[0];
+            $end = strpos($value, $quote, 1);
+
+            return $end === false ? $value : substr($value, 1, $end - 1);
+        }
+
+        return substr($value, 0, strcspn($value, " \t#"));
     }
 }
 
@@ -69,8 +107,8 @@ if (! function_exists('sso_env_port_from_file')) {
      * Read SERVER_PORT from an env file.
      *
      * Accepts an optional `export ` prefix and quoted values, and ignores an
-     * empty or non-numeric declaration. The LAST valid declaration wins, the
-     * way dotenv reads a file.
+     * empty or non-numeric declaration. The LAST valid declaration wins: a
+     * declaration that is not a port never decides anything.
      */
     function sso_env_port_from_file(string $file): ?string
     {
@@ -102,7 +140,7 @@ if (! function_exists('sso_env_port_from_file')) {
                 continue;
             }
 
-            $value = trim(trim($value), "\"'");
+            $value = sso_env_port_strip_comment($value);
 
             if (! sso_env_port_is_valid($value)) {
                 continue;
@@ -153,7 +191,7 @@ if (! function_exists('sso_resolve_env_port')) {
     /**
      * Resolve the port of the backend and the origin of the value.
      *
-     * @param  array{exported?: ?string, mode?: string, file?: string}  $options
+     * @param  array{exported?: ?string, mode?: string, file?: string, genericFile?: string}  $options
      * @return array{port: ?string, origin: string}
      */
     function sso_resolve_env_port(array $options = []): array
@@ -175,7 +213,30 @@ if (! function_exists('sso_resolve_env_port')) {
             return ['port' => $fromFile, 'origin' => $file];
         }
 
-        return ['port' => null, 'origin' => 'the env file of Laravel'];
+        // The generic file is the fallback: it is the file Laravel reads when
+        // there is no file of the mode.
+        $genericFile = $options['genericFile'] ?? sso_env_port_generic_file();
+        $fromGeneric = sso_env_port_from_file($genericFile);
+
+        if ($fromGeneric !== null) {
+            return ['port' => $fromGeneric, 'origin' => $genericFile];
+        }
+
+        return ['port' => null, 'origin' => 'the default of Laravel'];
+    }
+}
+
+if (! function_exists('sso_env_port_is_serve_command')) {
+    /**
+     * Whether the command is `serve`, the only command that reads SERVER_PORT.
+     *
+     * Every other command of artisan has no use for the port of the server, so
+     * the value does not travel to them: a test run does not carry the port of
+     * the development server.
+     */
+    function sso_env_port_is_serve_command(array $argv): bool
+    {
+        return in_array('serve', $argv, true);
     }
 }
 
@@ -183,13 +244,18 @@ if (! function_exists('sso_apply_env_port')) {
     /**
      * Publish the resolved port in the environment of the process.
      *
-     * Only the console does it: in the web the port comes from the web server.
+     * Only the console does it, and only for `artisan serve`: in the web the
+     * port comes from the web server, and no other command reads it.
      *
      * @return array{port: ?string, origin: string}|null
      */
     function sso_apply_env_port(): ?array
     {
         if (PHP_SAPI !== 'cli') {
+            return null;
+        }
+
+        if (! sso_env_port_is_serve_command($_SERVER['argv'] ?? [])) {
             return null;
         }
 

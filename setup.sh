@@ -436,11 +436,20 @@ configure_backend() {
     # BACK_PORT overrides it for a single run. In production the app runs
     # behind nginx/php-fpm and nothing reads it, so the variable is only
     # written in development.
+    #
+    # The port is written where the server reads it: the file of the mode
+    # (`back/.env.development`) decides the port of the backend, and the
+    # generic file (`back/.env`) is the fallback. Writing it in the generic
+    # file when a file of the mode exists would leave the port of the
+    # server unchanged, which reads as a broken setup.
     if [ "$DEV_MODE" = true ]; then
-        local server_port
+        local server_port server_port_file=".env"
         server_port="${BACK_PORT:-$(url_port "$app_url")}"
         [ -n "$server_port" ] || server_port="8000"
-        sed_set ".env" "SERVER_PORT" "$server_port"
+        if [ -f ".env.development" ]; then
+            server_port_file=".env.development"
+        fi
+        sed_set "$server_port_file" "SERVER_PORT" "$server_port"
     fi
     sed_set ".env" "DB_CONNECTION" "$db_connection"
     sed_set ".env" "DB_HOST" "$db_host"

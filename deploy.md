@@ -739,7 +739,8 @@ pnpm run dev:stop              # Stop the local dev servers
 The development ports default to the ones the tools use out of the box,
 **5173** (frontend) and **8000** (backend). Each port lives in the env file
 of the mode, which the setup script writes: `FRONT_PORT` in
-`front/.env.development` and `SERVER_PORT` in `back/.env.development`. The
+`front/.env.development` and `SERVER_PORT` in `back/.env.development` (or in
+the generic `back/.env` when the file of the mode does not exist). The
 shell overrides that value for a single run, for the case where another
 project already holds the port:
 
@@ -772,7 +773,9 @@ the frontend is served as a static bundle, so the env files of production
 carry the real URLs and no port.
 
 The frontend refuses to start when its port is occupied, so a second run
-cannot end up serving a new UI against the backend of the first one. When the
+cannot end up serving a new UI against the backend of the first one. The
+proxy of the frontend points at the port the backend really listens on, so
+the two halves of a development run always meet. When the
 frontend port changes, `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS` in
 `back/.env` have to follow it.
 

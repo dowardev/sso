@@ -191,7 +191,8 @@ FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
    setup script writes the port there, so the value survives every run:
    `FRONT_PORT` in `front/.env.development` (read by the Vite configuration)
    and `SERVER_PORT` in `back/.env.development` (read by the backend before
-   Laravel loads any env file). Both sides have ONE file per mode, and the
+   Laravel loads any env file) when that file exists, and in the generic
+   `back/.env` when it does not. Both sides have ONE file per mode, and the
    generic file is the fallback, not the decider.
 3. The default of the tool, **5173** for the frontend and **8000** for the
    backend, when neither the shell nor the env file names a port.
@@ -222,14 +223,29 @@ BACK_PORT=4000 pnpm run dev:back
    file (`back/bootstrap/env-port.php`), so the value of the mode file
    survives the generic one, because Laravel does not overwrite a variable
    that is already set. The generic `back/.env` is therefore the fallback:
-   it decides only when there is no file of the mode. An `APP_ENV` written
-   inside `back/.env` does not change the mode either, because Laravel
-   checks the mode before it loads any env file.
+   it decides only when there is no file of the mode, or when the file of the
+   mode does not declare a port. An `APP_ENV` written inside `back/.env`
+   does not change the mode either, because Laravel checks the mode before it
+   loads any env file. A declaration that is not a port (an empty value, a
+   word, a port out of range) decides nothing: the backend ignores it and
+   asks the next source, the same way dotenv ignores it.
 4. The default of the tool, **8000**.
 
-`php artisan serve` says which port it took and where it came from:
+`php artisan serve` says which port it took and where it came from, when the
+port came from the environment or from a file:
 
     backend-port: the backend port is 4000 (from .../back/.env.development)
+
+When nothing declares a port, the server keeps the default of Laravel (8000)
+and the line is not printed: there is no origin to report. An explicit
+`--port` is reported by Laravel itself, and the resolver stays quiet.
+
+The proxy of the frontend points at the port the backend really listens on:
+the Vite configuration resolves the port of the backend with the same rules
+(`front/config/devPorts.ts`), the file of the mode first and the generic
+file as the fallback, so the proxy of a development run and the server of
+that run always meet. `VITE_PROXY_TARGET` remains the explicit override, and
+it wins over everything.
 
 The env file that the frontend reads is `front/.env.development` in
 development mode, and `front/.env.production` in production mode. The

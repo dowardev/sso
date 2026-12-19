@@ -74,10 +74,41 @@ class ServerPortResolverTest extends TestCase
         $resolved = sso_resolve_env_port([
             'exported' => null,
             'file' => $this->workspace.'/absent',
+            'genericFile' => $this->workspace.'/absent-generic',
         ]);
 
         $this->assertNull($resolved['port']);
-        $this->assertSame('the env file of Laravel', $resolved['origin']);
+        $this->assertSame('the default of Laravel', $resolved['origin']);
+    }
+
+    public function test_the_generic_file_is_the_fallback_when_the_file_of_the_mode_has_no_port(): void
+    {
+        $mode = $this->writeEnvFile('mode', "APP_ENV=local\n");
+        $generic = $this->writeEnvFile('generic', "SERVER_PORT=8000\n");
+
+        $resolved = sso_resolve_env_port([
+            'exported' => null,
+            'file' => $mode,
+            'genericFile' => $generic,
+        ]);
+
+        $this->assertSame('8000', $resolved['port']);
+        $this->assertSame($generic, $resolved['origin']);
+    }
+
+    public function test_an_inline_comment_does_not_hide_the_port(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=4000 # the port\n");
+
+        $this->assertSame('4000', sso_env_port_from_file($file));
+    }
+
+    public function test_the_port_is_published_only_for_the_serve_command(): void
+    {
+        $this->assertTrue(sso_env_port_is_serve_command(['artisan', 'serve']));
+        $this->assertTrue(sso_env_port_is_serve_command(['artisan', '--env=development', 'serve']));
+        $this->assertFalse(sso_env_port_is_serve_command(['artisan', 'migrate']));
+        $this->assertFalse(sso_env_port_is_serve_command(['artisan']));
     }
 
     public function test_the_mode_is_production_only_when_app_env_is_production(): void
@@ -113,6 +144,13 @@ class ServerPortResolverTest extends TestCase
         $file = $this->writeEnvFile('mode', "SERVER_PORT=4000\nSERVER_PORT=4100\n");
 
         $this->assertSame('4100', sso_env_port_from_file($file));
+    }
+
+    public function test_a_declaration_that_is_not_a_port_never_decides(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=4000\nSERVER_PORT=abc\n");
+
+        $this->assertSame('4000', sso_env_port_from_file($file));
     }
 
     public function test_a_port_out_of_range_is_ignored(): void

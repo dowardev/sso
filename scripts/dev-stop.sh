@@ -39,19 +39,57 @@ if [ -z "${BACK_ENV_FILES:-}" ]; then
   BACK_ENV_FILES="$BACK_MODE_FILE $PROJECT_ROOT/back/.env"
 fi
 
-# The value of a key in an env file, without the quotes around it. The
-# `export` prefix is accepted, because dotenv accepts it and both Laravel and
-# Vite read these files with dotenv.
-env_value() {
+# The port declared in an env file. The LAST VALID declaration wins, the way
+# the server resolves it (see back/bootstrap/env-port.php): a declaration that
+# is not a port decides nothing and the next one is taken into account. An
+# unquoted value ends at the first space or `#`, the way dotenv reads it, so
+# `SERVER_PORT=4000 # the port` declares 4000. The `export` prefix is
+# accepted, because dotenv accepts it and both Laravel and Vite read these
+# files with dotenv.
+env_port_value() {
   env_file="$1"
   env_key="$2"
 
   [ -f "$env_file" ] || return 0
 
-  env_val="$(sed -e 's/^[[:space:]]*export[[:space:]]\{1,\}//' -e "s/^[[:space:]]*${env_key}[[:space:]]*=[[:space:]]*//p" -n "$env_file" 2>/dev/null | tail -n 1)"
-  env_val="$(printf '%s' "$env_val" | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")"
+  env_found=""
 
-  printf '%s' "$env_val"
+  while IFS= read -r env_line || [ -n "$env_line" ]; do
+    env_line="$(printf '%s' "$env_line" | sed -e 's/^[[:space:]]*export[[:space:]]\{1,\}//')"
+
+    case "$env_line" in
+      *=*) ;;
+      *) continue ;;
+    esac
+
+    env_decl_key="$(printf '%s' "${env_line%%=*}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+    if [ "$env_decl_key" != "$env_key" ]; then
+      continue
+    fi
+
+    env_val="$(printf '%s' "${env_line#*=}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+    case "$env_val" in
+      '"'*'"')
+        env_val="${env_val#\"}"
+        env_val="${env_val%\"*}"
+        ;;
+      "'"*"'")
+        env_val="${env_val#\'}"
+        env_val="${env_val%\'*}"
+        ;;
+      *)
+        env_val="$(printf '%s' "$env_val" | sed -e 's/[ \t#].*$//')"
+        ;;
+    esac
+
+    if valid_port "$env_val"; then
+      env_found="$env_val"
+    fi
+  done < "$env_file"
+
+  printf '%s' "$env_found"
 }
 
 # Whether a value is a port.
@@ -77,7 +115,7 @@ front_port() {
   # The list is split on purpose: every entry is one path.
   # shellcheck disable=SC2086
   for env_file in $FRONT_ENV_FILES; do
-    port_val="$(env_value "$env_file" FRONT_PORT)"
+    port_val="$(env_port_value "$env_file" FRONT_PORT)"
 
     if valid_port "$port_val"; then
       printf '%s' "$port_val"
@@ -113,7 +151,7 @@ back_port() {
   # The list is split on purpose: every entry is one path.
   # shellcheck disable=SC2086
   for env_file in $BACK_ENV_FILES; do
-    port_val="$(env_value "$env_file" SERVER_PORT)"
+    port_val="$(env_port_value "$env_file" SERVER_PORT)"
 
     if valid_port "$port_val"; then
       printf '%s' "$port_val"

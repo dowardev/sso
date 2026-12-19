@@ -19,6 +19,7 @@ import {
   DEFAULT_FRONT_PORT,
   backendEnvFiles,
   readEnvFileValue,
+  readEnvPortValue,
   resolveBackPort,
   resolveDevPorts,
   resolveFrontPort,
@@ -157,10 +158,54 @@ describe('the precedence between the shell and the env file', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('rejects a port of the env file of the backend that is not valid', () => {
-    const dir = backendWithEnvFile({ name: '.env', content: 'SERVER_PORT=eight\n' });
+  it('takes the env file of the mode of the backend even when the environment names none', () => {
+    const dir = backendWithEnvFile({ name: '.env.development', content: 'SERVER_PORT=8302\n' });
 
-    expect(() => resolveBackPort({ shell: {}, backendDir: dir })).toThrow(/SERVER_PORT/);
+    expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(8302);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('takes the env file of the mode of the backend over the generic one', () => {
+    const dir = backendWithEnvFile({ name: '.env', content: 'SERVER_PORT=8301\n' });
+
+    writeFileSync(join(dir, '.env.development'), 'SERVER_PORT=8302\n');
+
+    expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(8302);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('takes the exported SERVER_PORT over the env files of the backend', () => {
+    const dir = backendWithEnvFile({ name: '.env.development', content: 'SERVER_PORT=8302\n' });
+
+    expect(resolveBackPort({ shell: { SERVER_PORT: '8303' }, backendDir: dir })).toBe(8303);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('ignores a port of the env file of the backend that is not valid', () => {
+    const dir = backendWithEnvFile({ name: '.env.development', content: 'SERVER_PORT=eight\n' });
+
+    writeFileSync(join(dir, '.env'), 'SERVER_PORT=8301\n');
+
+    expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(8301);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('falls back to the default when no file of the backend declares a valid port', () => {
+    const dir = backendWithEnvFile({ name: '.env.development', content: 'SERVER_PORT=eight\n' });
+
+    expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(DEFAULT_BACK_PORT);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reads a port that carries an inline comment, the way dotenv reads it', () => {
+    const dir = backendWithEnvFile({ name: '.env.development', content: 'SERVER_PORT=8302 # the port\n' });
+
+    expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(8302);
 
     rmSync(dir, { recursive: true, force: true });
   });
@@ -201,12 +246,30 @@ describe('the env files of the project', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('lists the env files of the backend in the order Laravel reads them', () => {
-    expect(backendEnvFiles({ dir: '/app/back' })).toEqual(['/app/back/.env']);
+  it('lists the env files of the backend in the order the backend reads them', () => {
+    expect(backendEnvFiles({ dir: '/app/back' })).toEqual([
+      '/app/back/.env.development',
+      '/app/back/.env',
+    ]);
     expect(backendEnvFiles({ dir: '/app/back', appEnv: 'development' })).toEqual([
       '/app/back/.env.development',
       '/app/back/.env',
     ]);
+    expect(backendEnvFiles({ dir: '/app/back', appEnv: 'production' })).toEqual([
+      '/app/back/.env.production',
+      '/app/back/.env',
+    ]);
+  });
+
+  it('reads the last valid port of a file, and ignores the declarations that are not ports', () => {
+    const dir = backendWithEnvFile({
+      name: '.env.development',
+      content: 'SERVER_PORT=8301\nSERVER_PORT=eight\nSERVER_PORT=8302\n',
+    });
+
+    expect(readEnvPortValue({ file: join(dir, '.env.development'), key: 'SERVER_PORT' })).toBe(8302);
+
+    rmSync(dir, { recursive: true, force: true });
   });
 });
 

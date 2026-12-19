@@ -113,8 +113,10 @@ cd front && pnpm run lint
   reaches the child process), then the env file of the mode
   (`back/.env.development`; `back/.env.production` only when
   `APP_ENV=production` is exported), then the generic `back/.env` as the
-  fallback of Laravel, and finally the default 8000. `php artisan serve`
-  prints the port it took and the file it came from
+  fallback, and finally the default 8000. A declaration that is not a port
+  decides nothing and the next source is asked. `php artisan serve` prints
+  the port it took and the file it came from, when the port came from the
+  environment or from a file
 - The frontend is started by the Ionic CLI, which always passes its own
   `--port` to Vite (8100 by default). The `serve:before` hook of
   `front/ionic.config.json` (`front/scripts/ionic-serve-before.js`) gives the
@@ -125,7 +127,14 @@ cd front && pnpm run lint
   default (`FRONT_PORT` in `front/.env.development`, read by the Vite
   configuration; `SERVER_PORT` in `back/.env.development`, read by the
   backend before Laravel loads any env file), and the shell overrides it for
-  a single run. The shell wins
+  a single run. The shell wins. The setup script writes the backend port in
+  the file of the mode when it exists, and in the generic `back/.env`
+  otherwise
+- The proxy of the frontend points at the port the backend really listens
+  on: the Vite configuration resolves the port of the backend with the same
+  rules (the file of the mode first, the generic file as the fallback), so
+  the proxy and the server of a development run always meet.
+  `VITE_PROXY_TARGET` stays the explicit override and wins over everything
 - The env file the frontend reads is `front/.env.development` (development)
   or `front/.env.production` (production). The `.env*.example` files next to
   them are templates and no server reads them: editing one alone changes

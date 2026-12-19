@@ -43,6 +43,7 @@ export interface DevPorts {
 export interface PortEnv {
   FRONT_PORT?: string;
   BACK_PORT?: string;
+  SERVER_PORT?: string;
 }
 
 function resolvePort(params: {
@@ -88,6 +89,28 @@ function pickPort(params: {
 }
 
 /**
+ * The value of a declaration, the way dotenv reads it.
+ *
+ * An unquoted value ends at the first space or `#`, so `SERVER_PORT=4000 # the
+ * port` declares 4000 and not "4000 # the port". A quoted value keeps
+ * everything inside its quotes.
+ */
+function stripEnvComment(value: string): string {
+  const trimmed = value.trim();
+
+  if (trimmed.startsWith('"') || trimmed.startsWith("'")) {
+    const quote = trimmed[0];
+    const end = trimmed.indexOf(quote, 1);
+
+    return end === -1 ? trimmed : trimmed.slice(1, end);
+  }
+
+  const cut = trimmed.search(/[\s#]/);
+
+  return cut === -1 ? trimmed : trimmed.slice(0, cut);
+}
+
+/**
  * The value of a key in an env file of the project. Only the last
  * occurrence counts, which is the one a reader sees, and the quotes around
  * the value are removed. The `export` prefix is accepted, because dotenv
@@ -108,7 +131,49 @@ export function readEnvFileValue(params: { file: string; key: string }): string 
     const match = pattern.exec(line);
 
     if (match) {
-      found = match[1].trim().replace(/^["'](.*)["']$/, '$1');
+      found = stripEnvComment(match[1].trim());
+    }
+  }
+
+  return found;
+}
+
+/**
+ * The port declared in an env file, the way the backend resolves it: the LAST
+ * valid declaration wins and a declaration that is not a port decides nothing.
+ *
+ * The port of the backend is quiet about an invalid value on purpose: the
+ * server ignores it too, and the proxy of the frontend has to point at the
+ * port the server really listens on, not at the port a broken declaration
+ * would suggest.
+ */
+export function readEnvPortValue(params: { file: string; key: string }): number | undefined {
+  const { file, key } = params;
+
+  if (!existsSync(file)) {
+    return undefined;
+  }
+
+  const pattern = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*)$`);
+  let found: number | undefined;
+
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const match = pattern.exec(line);
+
+    if (!match) {
+      continue;
+    }
+
+    const value = stripEnvComment(match[1].trim());
+
+    if (value === '') {
+      continue;
+    }
+
+    const parsed = Number(value);
+
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535) {
+      found = parsed;
     }
   }
 
@@ -257,20 +322,21 @@ export function resolveFrontPortOrigin(params: {
 }
 
 /**
- * The env files of the backend, in the order Laravel reads them: the file of
- * the mode when the environment names one, and the generic one otherwise.
+ * The env files of the backend, in the order the backend reads them: the file
+ * of the mode decides and the generic one is the fallback.
+ *
+ * The mode is `production` only when `APP_ENV=production` is exported; in
+ * every other case it is `development`. This is the same rule the backend
+ * applies (see `back/bootstrap/env-port.php`), so the proxy of the frontend
+ * points at the port the backend really listens on: before this rule the
+ * frontend followed the generic file and the backend followed the file of the
+ * mode, and the two never met.
  */
 export function backendEnvFiles(params: { dir: string; appEnv?: string }): string[] {
   const { dir, appEnv } = params;
-  const files: string[] = [];
+  const mode = appEnv === 'production' ? 'production' : 'development';
 
-  if (appEnv) {
-    files.push(join(dir, `.env.${appEnv}`));
-  }
-
-  files.push(join(dir, '.env'));
-
-  return files;
+  return [join(dir, `.env.${mode}`), join(dir, '.env')];
 }
 
 /**
@@ -288,9 +354,13 @@ export function resolveFrontPort(params: { shell: PortEnv; file: PortEnv }): num
 }
 
 /**
- * The port of the backend: the shell, then the env file of the backend
- * (`SERVER_PORT`, the variable `artisan serve` reads), then the default of
- * the tool.
+ * The port of the backend: the shell, then the environment, then the env files
+ * of the backend, then the default of the tool.
+ *
+ * The order is the one of the backend itself (see
+ * `back/bootstrap/env-port.php`): `BACK_PORT` is the explicit request of the
+ * root script, an exported `SERVER_PORT` is the statement of the shell, and
+ * then the file of the mode decides, with the generic file as the fallback.
  */
 export function resolveBackPort(params: { shell: PortEnv; backendDir?: string; appEnv?: string }): number {
   const { shell, backendDir, appEnv } = params;
@@ -300,12 +370,22 @@ export function resolveBackPort(params: { shell: PortEnv; backendDir?: string; a
     return resolvePort({ value: shellValue, fallback: DEFAULT_BACK_PORT, name: 'BACK_PORT' });
   }
 
+  const exported = shell.SERVER_PORT;
+
+  if (exported !== undefined && exported.trim() !== '') {
+    const parsed = Number(exported.trim());
+
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535) {
+      return parsed;
+    }
+  }
+
   if (backendDir) {
     for (const file of backendEnvFiles({ dir: backendDir, appEnv })) {
-      const value = readEnvFileValue({ file, key: 'SERVER_PORT' });
+      const port = readEnvPortValue({ file, key: 'SERVER_PORT' });
 
-      if (value !== undefined && value.trim() !== '') {
-        return resolvePort({ value, fallback: DEFAULT_BACK_PORT, name: 'SERVER_PORT' });
+      if (port !== undefined) {
+        return port;
       }
     }
   }

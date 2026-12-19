@@ -161,6 +161,11 @@ function runStop(params: {
       BACK_PORT: '1',
     };
 
+    // The environment of the machine that runs the test must not decide the
+    // port of the backend: the scenarios of the backend say which port it
+    // is, and an exported SERVER_PORT would take that decision away.
+    delete env.SERVER_PORT;
+
     for (const [key, value] of Object.entries(params.env ?? {})) {
       if (value === undefined) {
         delete env[key];
@@ -168,7 +173,6 @@ function runStop(params: {
         env[key] = value;
       }
     }
-
     const child = spawn('sh', [script], {
       cwd: repoRoot,
       env,
@@ -323,6 +327,34 @@ describe.skipIf(discoveryTools.length === 0)('the development stop script', () =
   it('reads a port of the env file that carries the export prefix, because dotenv accepts it', async () => {
     const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
     const envFile = writeEnvFile({ raw: `export FRONT_PORT=${port}\n` });
+
+    const result = await runStop({
+      port,
+      env: { FRONT_PORT: undefined, FRONT_ENV_FILES: envFile },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
+
+  it('reads a port that carries an inline comment, the way dotenv reads it', async () => {
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
+    const envFile = writeEnvFile({ raw: `FRONT_PORT=${port} # the port\n` });
+
+    const result = await runStop({
+      port,
+      env: { FRONT_PORT: undefined, FRONT_ENV_FILES: envFile },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
+
+  it('takes the last valid declaration of a file, and ignores the ones that are not ports', async () => {
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
+    const envFile = writeEnvFile({ raw: `FRONT_PORT=${port}\nFRONT_PORT=not-a-port\n` });
 
     const result = await runStop({
       port,
