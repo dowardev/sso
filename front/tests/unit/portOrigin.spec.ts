@@ -204,4 +204,43 @@ describe('the templates that the frontend does not read', () => {
 
     expect(warning).toContain('the shell overrides it with FRONT_PORT=5301');
   });
+
+  it('name the file to edit when the shell overrides the env files', () => {
+    const dir = fixture({ files: {
+      '.env.development': 'FRONT_PORT=5173\n',
+      '.env.example': 'FRONT_PORT=5174\n',
+    } });
+
+    const described = describeIonicPort({
+      shell: { FRONT_PORT: '5301' },
+      dir,
+      mode: 'development',
+    });
+
+    const warning = formatTemplateWarning({
+      template: described.templates[0],
+      origin: described.origin,
+    });
+
+    expect(warning).toContain('the shell overrides it with FRONT_PORT=5301');
+    expect(warning).toContain(`Write FRONT_PORT=5301 in ${join(dir, '.env.development')}`);
+    expect(warning).not.toContain('start this one with FRONT_PORT=5174');
+  });
+
+  it('name the file to edit when the port comes from an env file', () => {
+    const dir = fixture({ files: {
+      '.env.development': 'FRONT_PORT=5301\n',
+      '.env.example': 'FRONT_PORT=5174\n',
+    } });
+
+    const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
+
+    const warning = formatTemplateWarning({
+      template: described.templates[0],
+      origin: described.origin,
+    });
+
+    expect(warning).toContain(`Edit ${join(dir, '.env.development')}`);
+    expect(warning).toContain('start this one with FRONT_PORT=5174');
+  });
 });

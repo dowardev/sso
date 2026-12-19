@@ -76,6 +76,10 @@ export function describeIonicPort(params = {}) {
 
   const files = frontEnvFiles({ dir, mode });
   const origin = resolveFrontPortOrigin({ shell, files });
+  // When the shell carries the port, the file the shell overrides is still
+  // the file a developer has to edit to keep that port.
+  const fileOrigin = resolveFrontPortOrigin({ shell: {}, files });
+  const originFile = origin.source === 'shell' ? fileOrigin.file : origin.file;
 
   const templates = frontEnvTemplates({ dir })
     .map((template) => ({
@@ -98,7 +102,7 @@ export function describeIonicPort(params = {}) {
 
   return {
     port,
-    origin: { ...origin, display: displayPath({ file: origin.file }) },
+    origin: { ...origin, file: originFile, display: displayPath({ file: originFile }) },
     templates,
   };
 }
@@ -137,19 +141,28 @@ export function formatTemplateWarning(params = {}) {
   const { template, origin } = params;
 
   let source;
+  let advice;
 
   if (origin?.source === 'file') {
-    source = `it reads ${origin.display ?? origin.file}`;
+    const file = origin.display ?? origin.file;
+
+    source = `it reads ${file}`;
+    advice = `Edit ${file}, or start this one with FRONT_PORT=${template.value}.`;
   } else if (origin?.source === 'shell') {
+    const file = origin.display ?? origin.file;
+
     source = `the shell overrides it with FRONT_PORT=${origin.value}`;
+    advice = file
+      ? `Write FRONT_PORT=${origin.value} in ${file} to keep that port without the shell.`
+      : `Write FRONT_PORT=${origin.value} in the env file of the frontend to keep that port without the shell.`;
   } else {
     source = 'no env file of the frontend declares FRONT_PORT';
+    advice = `Start this one with FRONT_PORT=${template.value}, or write it in the env file of the frontend.`;
   }
 
   return (
     `${template.display ?? template.file} declares FRONT_PORT=${template.value}, but the frontend ` +
-    `does not read that file in development mode: ${source}. Edit the file the frontend reads, or ` +
-    `start this one with FRONT_PORT=${template.value}.`
+    `does not read that file in development mode: ${source}. ${advice}`
   );
 }
 
