@@ -1,0 +1,159 @@
+<?php
+
+namespace Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__.'/../../bootstrap/env-port.php';
+
+class ServerPortResolverTest extends TestCase
+{
+    private string $workspace;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->workspace = sys_get_temp_dir().'/sso-port-'.bin2hex(random_bytes(6));
+        mkdir($this->workspace, 0777, true);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->workspace.'/*') ?: [] as $file) {
+            unlink($file);
+        }
+
+        if (is_dir($this->workspace)) {
+            rmdir($this->workspace);
+        }
+
+        parent::tearDown();
+    }
+
+    private function writeEnvFile(string $name, string $contents): string
+    {
+        $file = $this->workspace.'/'.$name;
+        file_put_contents($file, $contents);
+
+        return $file;
+    }
+
+    public function test_the_exported_port_wins_over_the_file_of_the_mode(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=4000\n");
+
+        $resolved = sso_resolve_env_port(['exported' => '4500', 'file' => $file]);
+
+        $this->assertSame('4500', $resolved['port']);
+        $this->assertSame('the environment', $resolved['origin']);
+    }
+
+    public function test_the_file_of_the_mode_decides_when_the_environment_is_silent(): void
+    {
+        $file = $this->writeEnvFile('mode', "APP_ENV=local\nSERVER_PORT=4000\n");
+
+        $resolved = sso_resolve_env_port(['exported' => null, 'file' => $file]);
+
+        $this->assertSame('4000', $resolved['port']);
+        $this->assertSame($file, $resolved['origin']);
+    }
+
+    public function test_an_empty_exported_value_counts_as_absent(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=4000\n");
+
+        $resolved = sso_resolve_env_port(['exported' => '   ', 'file' => $file]);
+
+        $this->assertSame('4000', $resolved['port']);
+        $this->assertSame($file, $resolved['origin']);
+    }
+
+    public function test_a_missing_file_leaves_the_decision_to_laravel(): void
+    {
+        $resolved = sso_resolve_env_port([
+            'exported' => null,
+            'file' => $this->workspace.'/absent',
+        ]);
+
+        $this->assertNull($resolved['port']);
+        $this->assertSame('the env file of Laravel', $resolved['origin']);
+    }
+
+    public function test_the_mode_is_production_only_when_app_env_is_production(): void
+    {
+        $this->assertSame('production', sso_env_port_mode('production'));
+        $this->assertSame('development', sso_env_port_mode('local'));
+        $this->assertSame('development', sso_env_port_mode('testing'));
+        $this->assertSame('development', sso_env_port_mode(null));
+    }
+
+    public function test_the_file_of_the_mode_is_the_file_of_that_mode(): void
+    {
+        $this->assertStringEndsWith('/.env.development', sso_env_port_file('development'));
+        $this->assertStringEndsWith('/.env.production', sso_env_port_file('production'));
+    }
+
+    public function test_a_declaration_with_the_export_prefix_is_accepted(): void
+    {
+        $file = $this->writeEnvFile('mode', "export SERVER_PORT=4000\n");
+
+        $this->assertSame('4000', sso_env_port_from_file($file));
+    }
+
+    public function test_a_quoted_value_is_accepted(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=\"4000\"\n");
+
+        $this->assertSame('4000', sso_env_port_from_file($file));
+    }
+
+    public function test_the_last_valid_declaration_wins_the_way_dotenv_reads_a_file(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=4000\nSERVER_PORT=4100\n");
+
+        $this->assertSame('4100', sso_env_port_from_file($file));
+    }
+
+    public function test_a_port_out_of_range_is_ignored(): void
+    {
+        $this->assertNull(sso_env_port_from_file($this->writeEnvFile('low', "SERVER_PORT=0\n")));
+        $this->assertNull(sso_env_port_from_file($this->writeEnvFile('high', "SERVER_PORT=70000\n")));
+    }
+
+    public function test_an_empty_declaration_is_ignored(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=\nOTHER=1\n");
+
+        $this->assertNull(sso_env_port_from_file($file));
+    }
+
+    public function test_a_non_numeric_declaration_is_ignored(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=abc\n");
+
+        $this->assertNull(sso_env_port_from_file($file));
+    }
+
+    public function test_a_commented_declaration_is_ignored(): void
+    {
+        $file = $this->writeEnvFile('mode', "# SERVER_PORT=4000\n");
+
+        $this->assertNull(sso_env_port_from_file($file));
+    }
+
+    public function test_another_variable_does_not_decide_the_port(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT_OTHER=4000\nAPP_PORT=4000\n");
+
+        $this->assertNull(sso_env_port_from_file($file));
+    }
+
+    public function test_the_port_of_the_mode_file_is_the_only_deciding_file(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=4000\n");
+
+        $this->assertSame('4000', sso_env_port_from_file($file));
+        $this->assertNull(sso_env_port_from_file($this->workspace.'/absent'));
+    }
+}
