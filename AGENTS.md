@@ -119,6 +119,10 @@ cd front && pnpm run lint
   nothing. The entry points of the frontend print the port and the file it
   comes from, and warn when a template declares a port that is not the one
   in use
+- The frontend reads several env files and the most specific one wins:
+  `front/.env` is the base, and `front/.env.development` overrides it in
+  development mode. A `FRONT_PORT` written only in `front/.env` has no
+  effect while `front/.env.development` declares the port too
 - Both port variables describe a development server, so the setup script
   writes them only in development mode. In production the API runs behind
   nginx and the frontend is a static bundle: the env files carry the real

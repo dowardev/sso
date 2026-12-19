@@ -207,6 +207,11 @@ ionic-serve: the frontend port is 5173 (from front/.env.development)
 When a template declares a port that is not the one in use, the same entry
 point warns about it and names the file the frontend reads.
 
+The frontend reads more than one env file, and the most specific one wins:
+`front/.env` is the base and `front/.env.development` overrides it in
+development mode. A `FRONT_PORT` written only in `front/.env` therefore has
+no effect while `front/.env.development` declares the port too.
+
 To keep a different port for good, change `FRONT_PORT` in
 `front/.env.development` (the setup script writes that file from the
 `FRONTEND_URL` of the backend, so the two entries below have to follow) or
