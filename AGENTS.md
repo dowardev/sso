@@ -120,11 +120,11 @@ cd front && pnpm run lint
   comes from, and warn when a template declares a port that is not the one
   in use
 - The frontend reads the env file of the mode: `front/.env.development` in
-  development mode, plus the local overrides `front/.env.local` and
-  `front/.env.development.local`. The generic file `front/.env` is the base
-  of every mode and is not a source of the port: a `FRONT_PORT` written only
-  there has no effect, and the entry points say so and name the file the
-  value belongs in
+  development mode. The port has ONE home, that file: the generic
+  `front/.env` (the base of every mode) and the local variants
+  `front/.env.local` and `front/.env.development.local` do NOT decide it. A
+  `FRONT_PORT` written only there has no effect, and the entry points say
+  so and name the file the value belongs in
 - When an env file declares the port and another one wins over it, the entry
   points say it and name the file to edit
 - Both port variables describe a development server, so the setup script

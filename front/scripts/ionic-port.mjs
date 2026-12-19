@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import {
   frontEnvFiles,
   frontEnvTemplates,
-  frontGenericEnvFile,
+  frontIgnoredEnvFiles,
   frontPortEnv,
   readEnvFileValue,
   resolveFrontPort,
@@ -75,7 +75,7 @@ export function describeIonicPort(params = {}) {
   const port = resolveFrontPort({ shell, file });
 
   const files = frontEnvFiles({ dir, mode });
-  const ignoredFiles = [frontGenericEnvFile({ dir })];
+  const ignoredFiles = frontIgnoredEnvFiles({ dir, mode });
   const origin = resolveFrontPortOrigin({ shell, files, ignoredFiles });
   // When the shell carries the port, the file the shell overrides is still
   // the file a developer has to edit to keep that port.
@@ -113,8 +113,9 @@ export function describeIonicPort(params = {}) {
         ...entry,
         display: displayPath({ file: entry.file }),
       })),
-    // The generic file is read by no mode: a port written there never
-    // decides anything, and the developer who wrote it expects it to.
+    // The files that do not decide the port: the generic file and the
+    // local variants. A port written there never decides anything, and the
+    // developer who wrote it expects it to.
     // A value that agrees with the port in use is not a conflict: the
     // files simply say the same thing, and there is nothing to warn about.
     ignored: (origin.ignored ?? [])
@@ -192,12 +193,10 @@ export function formatTemplateWarning(params = {}) {
  * The warning about an env file that declares the port but does not decide
  * it.
  *
- * The frontend reads several env files and the most specific one wins, so a
- * port written in `front/.env` is inert while `front/.env.development`
- * declares the port too. The file the developer edited is a real env file,
- * not a template, so the warning about the templates does not cover it: the
- * entry points have to say that the file they edited is shadowed, and which
- * file to edit instead.
+ * The port has one home, the env file of the mode, and the shell decides
+ * over it. So the file the developer edited is real (not a template) and
+ * still inert: the entry points have to say that the file is shadowed, and
+ * which file to edit instead.
  */
 export function formatShadowWarning(params = {}) {
   const { shadowed, origin } = params;
@@ -225,14 +224,14 @@ export function formatShadowWarning(params = {}) {
 }
 
 /**
- * The warning about an env file that no mode reads.
+ * The warning about an env file that does not decide the port.
  *
- * The generic file (`.env`, without the name of a mode) is the base of every
- * mode, and the file of the mode overrides it. A port written there is
- * therefore inert: the server starts on another port, and the file that was
- * edited looks like a working configuration. The entry points of the
- * frontend say that the port does not come from that file, and which file it
- * belongs in.
+ * The frontend reads several env files, but the port has one home: the env
+ * file of the mode. A port written in the generic file or in one of the
+ * local variants is therefore inert: the server starts on another port, and
+ * the file that was edited looks like a working configuration. The entry
+ * points of the frontend say that the port does not come from that file,
+ * and which file it belongs in.
  */
 export function formatIgnoredWarning(params = {}) {
   const { ignored, origin, mode = 'development', modeFile } = params;

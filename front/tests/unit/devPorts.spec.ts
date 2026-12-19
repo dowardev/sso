@@ -231,8 +231,22 @@ describe('the Vite development server', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('ignores the generic env file of the frontend, because no mode reads it', async () => {
+  it('ignores the generic env file of the frontend, because the port has one home', async () => {
     const dir = frontWithEnvFile({ name: '.env', content: 'FRONT_PORT=8300\n' });
+
+    const config = await loadConfig({ frontDir: dir });
+
+    expect(config.server?.port).toBe(DEFAULT_FRONT_PORT);
+    expect(config.server?.strictPort).toBe(true);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('ignores the local variants of the frontend, because the port has one home', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dev-ports-front-'));
+
+    writeFileSync(join(dir, '.env.local'), 'FRONT_PORT=8300\n');
+    writeFileSync(join(dir, '.env.development.local'), 'FRONT_PORT=8301\n');
 
     const config = await loadConfig({ frontDir: dir });
 

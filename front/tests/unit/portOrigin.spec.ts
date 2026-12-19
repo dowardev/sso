@@ -78,7 +78,7 @@ describe('the origin of the port', () => {
     expect(origin.file).toBe(join(dir, '.env.development'));
   });
 
-  it('is the last env file that declares the port, the one a reader sees', () => {
+  it('is the env file of the mode, even when a local variant declares another port', () => {
     const dir = fixture({ files: {
       '.env.local': 'FRONT_PORT=5300\n',
       '.env.development': 'FRONT_PORT=5301\n',
@@ -247,35 +247,9 @@ describe('the templates that the frontend does not read', () => {
   });
 });
 
-describe('the env files that declare the port but do not decide it', () => {
-  it('are reported when a more specific env file wins over them', () => {
-    const dir = fixture({ files: {
-      '.env.local': 'FRONT_PORT=5175\n',
-      '.env.development': 'FRONT_PORT=5174\n',
-    } });
-
-    const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
-
-    expect(described.port).toBe(5174);
-    expect(described.shadowed).toHaveLength(1);
-    expect(described.shadowed[0].file).toBe(join(dir, '.env.local'));
-    expect(described.shadowed[0].value).toBe('5175');
-
-    const warning = formatShadowWarning({
-      shadowed: described.shadowed[0],
-      origin: described.origin,
-    });
-
-    expect(warning).toContain(join(dir, '.env.local'));
-    expect(warning).toContain('FRONT_PORT=5175');
-    expect(warning).toContain(join(dir, '.env.development'));
-    expect(warning).toContain('FRONT_PORT=5174');
-    expect(warning).toContain(`Edit ${join(dir, '.env.development')}`);
-    expect(warning).toContain(`delete ${join(dir, '.env.local')}`);
-  });
-
-  it('are reported when the shell wins over them', () => {
-    const dir = fixture({ files: { '.env.local': 'FRONT_PORT=5175\n' } });
+describe('the env file that declares the port but does not decide it', () => {
+  it('is reported when the shell wins over it', () => {
+    const dir = fixture({ files: { '.env.development': 'FRONT_PORT=5175\n' } });
 
     const described = describeIonicPort({
       shell: { FRONT_PORT: '5301' },
@@ -283,18 +257,23 @@ describe('the env files that declare the port but do not decide it', () => {
       mode: 'development',
     });
 
+    expect(described.port).toBe(5301);
     expect(described.shadowed).toHaveLength(1);
+    expect(described.shadowed[0].file).toBe(join(dir, '.env.development'));
+    expect(described.shadowed[0].value).toBe('5175');
 
     const warning = formatShadowWarning({
       shadowed: described.shadowed[0],
       origin: described.origin,
     });
 
+    expect(warning).toContain(join(dir, '.env.development'));
+    expect(warning).toContain('FRONT_PORT=5175');
     expect(warning).toContain('the shell overrides it with FRONT_PORT=5301');
-    expect(warning).toContain(`Write FRONT_PORT=5301 in ${join(dir, '.env.local')}`);
+    expect(warning).toContain(`Write FRONT_PORT=5301 in ${join(dir, '.env.development')}`);
   });
 
-  it('are not reported when no env file is shadowed', () => {
+  it('is not reported when the env file of the mode decides the port', () => {
     const dir = fixture({ files: { '.env.development': 'FRONT_PORT=5174\n' } });
 
     const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
@@ -302,21 +281,46 @@ describe('the env files that declare the port but do not decide it', () => {
     expect(described.shadowed).toHaveLength(0);
   });
 
-  it('are not reported when they declare the port in use', () => {
-    const dir = fixture({ files: {
-      '.env.local': 'FRONT_PORT=5174\n',
-      '.env.development': 'FRONT_PORT=5174\n',
-    } });
+  it('is not reported when it declares the port in use', () => {
+    const dir = fixture({ files: { '.env.development': 'FRONT_PORT=5301\n' } });
 
-    const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
+    const described = describeIonicPort({
+      shell: { FRONT_PORT: '5301' },
+      dir,
+      mode: 'development',
+    });
 
-    expect(described.port).toBe(5174);
+    expect(described.port).toBe(5301);
     expect(described.shadowed).toHaveLength(0);
   });
 });
 
-describe('the generic env file that no mode reads', () => {
-  it('does not decide the port when it is the only file that declares it', () => {
+describe('the warning about a file that another env file overrides', () => {
+  it('names the file that wins over it', () => {
+    const dir = fixture({ files: {
+      '.env.development': 'FRONT_PORT=5174\n',
+      '.env.production': 'FRONT_PORT=5175\n',
+    } });
+
+    const warning = formatShadowWarning({
+      shadowed: { file: join(dir, '.env.development'), value: '5174' },
+      origin: {
+        source: 'file',
+        file: join(dir, '.env.production'),
+        value: '5175',
+      },
+    });
+
+    expect(warning).toContain(join(dir, '.env.development'));
+    expect(warning).toContain('FRONT_PORT=5174');
+    expect(warning).toContain('FRONT_PORT=5175');
+    expect(warning).toContain(`Edit ${join(dir, '.env.production')}`);
+    expect(warning).toContain(`delete ${join(dir, '.env.development')}`);
+  });
+});
+
+describe('the env files that do not decide the port', () => {
+  it('does not decide the port when the generic file is the only file that declares it', () => {
     const dir = fixture({ files: { '.env': 'FRONT_PORT=5175\n' } });
 
     const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
@@ -325,17 +329,41 @@ describe('the generic env file that no mode reads', () => {
     expect(described.origin.source).toBe('default');
   });
 
-  it('is reported when it declares the port', () => {
+  it('does not decide the port when a local variant is the only file that declares it', () => {
+    const dir = fixture({ files: { '.env.local': 'FRONT_PORT=5175\n' } });
+
+    const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
+
+    expect(described.port).toBe(5173);
+    expect(described.origin.source).toBe('default');
+  });
+
+  it('does not decide the port when the local variant of the mode is the only file that declares it', () => {
+    const dir = fixture({ files: { '.env.development.local': 'FRONT_PORT=5175\n' } });
+
+    const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
+
+    expect(described.port).toBe(5173);
+    expect(described.origin.source).toBe('default');
+  });
+
+  it('are reported when they declare the port', () => {
     const dir = fixture({ files: {
       '.env': 'FRONT_PORT=5175\n',
+      '.env.local': 'FRONT_PORT=5176\n',
+      '.env.development.local': 'FRONT_PORT=5177\n',
       '.env.development': 'FRONT_PORT=5174\n',
     } });
 
     const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
 
-    expect(described.ignored).toHaveLength(1);
-    expect(described.ignored[0].file).toBe(join(dir, '.env'));
-    expect(described.ignored[0].value).toBe('5175');
+    expect(described.port).toBe(5174);
+    expect(described.ignored).toHaveLength(3);
+    expect(described.ignored.map((entry) => entry.file)).toEqual([
+      join(dir, '.env'),
+      join(dir, '.env.local'),
+      join(dir, '.env.development.local'),
+    ]);
   });
 
   it('says which file the value belongs in', () => {
@@ -377,6 +405,25 @@ describe('the generic env file that no mode reads', () => {
 
     expect(warning).toContain('the shell overrides it with FRONT_PORT=5301');
     expect(warning).toContain(`Write FRONT_PORT=5301 in ${join(dir, '.env.development')}`);
+  });
+
+  it('names the file of the mode when a local variant declares the port', () => {
+    const dir = fixture({ files: {
+      '.env.local': 'FRONT_PORT=5175\n',
+      '.env.development': 'FRONT_PORT=5174\n',
+    } });
+
+    const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
+
+    const warning = formatIgnoredWarning({
+      ignored: described.ignored[0],
+      origin: described.origin,
+      mode: 'development',
+      modeFile: join(dir, '.env.development'),
+    });
+
+    expect(warning).toContain(join(dir, '.env.local'));
+    expect(warning).toContain(`Move FRONT_PORT to ${join(dir, '.env.development')}`);
   });
 
   it('is not reported when it does not declare the port', () => {

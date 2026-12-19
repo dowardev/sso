@@ -18,12 +18,15 @@
  * - the backend port lives in `SERVER_PORT`, in the env file of the backend,
  *   because that is the variable `artisan serve` reads itself.
  *
- * The generic env file of the frontend (`.env`, without the name of a mode)
- * is not a source of the port. It is the base of every mode and the file of
- * the mode overrides it, so a value written there is inert as soon as the
- * file of the mode declares the same key: a developer who edits the generic
- * file expects the server to move and it does not. The entry points of the
- * frontend say so, and say which file the value belongs in.
+ * The frontend has ONE env file that decides its port: the file of the mode
+ * (`front/.env.development` in development). The other variants are not
+ * sources of the port: the generic file (`.env`, without the name of a mode)
+ * and the local ones (`.env.local`, `.env.<mode>.local`) are files that a
+ * developer edits expecting the server to move, and nothing happens. Every
+ * extra variant is another guess a developer has to make, so the port has
+ * one home and the entry points of the frontend say so: they name the file
+ * that decides the port, and report a value written in another file as
+ * ignored, with the file it belongs in.
  */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -113,36 +116,36 @@ export function readEnvFileValue(params: { file: string; key: string }): string 
 }
 
 /**
- * The env files of the frontend that carry the configuration of the mode:
- * the local variant, the file of the mode and its local variant, in the
- * order Vite reads them. The last one that declares a key is the one a
- * reader sees, so that is the order the source of a port is looked up in.
+ * The env files of the frontend that carry the configuration of the mode.
  *
- * The generic file is not in the list: it is the base of every mode and the
- * file of the mode overrides it, so it never decides the port.
+ * There is exactly one: the file of the mode. The frontend reads several
+ * env files for the rest of the variables, but the port has a single home,
+ * so a developer never has to guess which variant carries it.
  */
 export function frontEnvFiles(params: { dir: string; mode: string }): string[] {
   const { dir, mode } = params;
 
+  return [join(dir, `.env.${mode}`)];
+}
+
+/**
+ * The env files of the frontend that do NOT decide the port: the generic
+ * file, the base of every mode, and the local variants of the mode. A port
+ * written in one of them is inert, so the entry points of the frontend
+ * report the value it declares and the file that value belongs in.
+ */
+export function frontIgnoredEnvFiles(params: { dir: string; mode: string }): string[] {
+  const { dir, mode } = params;
+
   return [
+    join(dir, '.env'),
     join(dir, '.env.local'),
-    join(dir, `.env.${mode}`),
     join(dir, `.env.${mode}.local`),
   ];
 }
 
 /**
- * The generic env file of the frontend: the base of every mode. The port of
- * the frontend does not come from it, so the entry points of the frontend
- * report the value it declares and the file that value belongs in.
- */
-export function frontGenericEnvFile(params: { dir: string }): string {
-  return join(params.dir, '.env');
-}
-
-/**
- * The port declared by the env files of the frontend, in the order they are
- * read: the last declaration wins, because that is the one a reader sees.
+ * The port declared by the env file of the mode of the frontend.
  */
 export function frontPortEnv(params: { dir: string; mode: string }): PortEnv {
   const env: PortEnv = {};
@@ -222,14 +225,14 @@ export function resolveFrontPortOrigin(params: {
 }): FrontPortOrigin {
   const { shell, files = [], ignoredFiles = [] } = params;
 
-  // The env files of the frontend are read in the order Vite reads them, so
-  // the last declaration is the one a reader sees. The earlier ones are
-  // declared but shadowed: a developer who edited one of them expects the
-  // port to move, and it does not.
+  // The env file of the mode is the one that decides the port. When the
+  // shell carries one, the file is declared but shadowed: a developer who
+  // edited it expects the port to move, and the shell says otherwise.
   const declarations = collectDeclarations({ files, key: 'FRONT_PORT' });
 
-  // The files that no mode reads: a value written there never decides the
-  // port, and the developer who wrote it expects it to.
+  // The files that do not decide the port at all: the generic file and the
+  // local variants. A value written there never decides anything, and the
+  // developer who wrote it expects it to.
   const ignored = collectDeclarations({ files: ignoredFiles, key: 'FRONT_PORT' });
 
   const shellValue = shell.FRONT_PORT;

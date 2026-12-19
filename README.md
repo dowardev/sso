@@ -208,20 +208,18 @@ ionic-serve: the frontend port is 5173 (from front/.env.development)
 When a template declares a port that is not the one in use, the same entry
 point warns about it and names the file the frontend reads.
 
-The frontend reads the env file of the mode: `front/.env.development` in
-development mode, plus the local overrides `front/.env.local` and
-`front/.env.development.local`. The generic file `front/.env` is the base of
-every mode and is not a source of the port: a `FRONT_PORT` written there does
-not decide anything, and the entry points say so and name the file the value
-belongs in:
+The port of the frontend has ONE home: the env file of the mode. The other
+variants do not decide it: the generic file `front/.env` (the base of every
+mode) and the local ones `front/.env.local` and `front/.env.development.local`.
+A `FRONT_PORT` written in any of them does not decide anything, and the entry
+points say so and name the file the value belongs in:
 
 ```text
 ionic-serve: front/.env declares FRONT_PORT=5174, but the port of the frontend does not come from that file: the port in use comes from front/.env.development. Move FRONT_PORT to front/.env.development, or delete front/.env.
 ```
 
-When an env file declares the port and another one wins over it, the entry
-points say it and name the file to edit, so the file that was edited is
-never a mystery.
+Every extra variant would be another guess for the developer, so there is
+only one: the file of the mode decides, and the shell decides over it.
 
 To keep a different port for good, change `FRONT_PORT` in
 `front/.env.development` (the setup script writes that file from the

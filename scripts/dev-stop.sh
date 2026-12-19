@@ -15,11 +15,10 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEFAULT_FRONT_PORT=5173
 DEFAULT_BACK_PORT=8000
 
-# The env files of the frontend, in the order Vite reads them: the local
-# variant of the mode wins, then the local variant, then the file of the
-# mode. The generic file is not in the list: the port of the frontend does
-# not come from it.
-FRONT_ENV_FILES="${FRONT_ENV_FILES:-$PROJECT_ROOT/front/.env.development.local $PROJECT_ROOT/front/.env.local $PROJECT_ROOT/front/.env.development}"
+# The env file of the mode of the frontend. It is the only file that decides
+# the frontend port: the generic file and the local variants do not, so
+# they are not in the list.
+FRONT_ENV_FILES="${FRONT_ENV_FILES:-$PROJECT_ROOT/front/.env.development}"
 
 # The env file of the backend. Laravel reads `back/.env`, unless the
 # environment names another mode and that file exists.
