@@ -24,7 +24,7 @@ describe('useEmailBranding', () => {
     const { logoUrl, loadEmailLogo } = useEmailBranding()
     await loadEmailLogo()
 
-    expect(logoUrl.value).toBe('http://localhost:8001/storage/branding/email-logo.png')
+    expect(logoUrl.value).toBe('http://localhost:8000/storage/branding/email-logo.png')
   })
 
   it('mantiene URLs absolutas sin resolver', async () => {
@@ -83,7 +83,7 @@ describe('useEmailBranding', () => {
     const file = new File(['content'], 'logo.png', { type: 'image/png' })
     await uploadEmailLogo(file)
 
-    expect(logoUrl.value).toBe('http://localhost:8001/storage/branding/email-logo.png')
+    expect(logoUrl.value).toBe('http://localhost:8000/storage/branding/email-logo.png')
   })
 
   it('lanza error si la subida falla', async () => {

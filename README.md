@@ -26,7 +26,7 @@ Access the production frontend at: [SSO Frontend](https://sso.example.com)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                       SSO BACKEND                                │
-│              localhost:8001 (Laravel 12)                       │
+│              localhost:8000 (Laravel 12)                       │
 │                    ├─ JWT Auth (RS256)                           │
 │                    ├─ OAuth2 + PKCE                              │
 │                    ├─ DPoP Proof Verification                    │
@@ -77,7 +77,7 @@ The script handles the entire setup: dependencies, environment files, JWT keys, 
 
 - Node.js LTS
 - pnpm
-- PHP 8.3+
+- PHP 8.3+ (the CI pipeline runs the suite on PHP 8.4)
 - Composer
 - OpenSSL
 - MySQL
@@ -133,7 +133,7 @@ php artisan db:seed --class=RoleSeeder
 php artisan db:seed --class=SettingSeeder
 
 # Start server
-php artisan serve --port=8001
+php artisan serve --port=8000
 ```
 
 > **Note:** The first admin user is created via the setup wizard on first access (see [Initial Setup](#initial-setup-first-run)). `AdminUserSeeder` is omitted intentionally — use it only for manual dev seeding.
@@ -160,6 +160,102 @@ pnpm install
 pnpm run dev       # Start both frontend and backend
 ```
 
+### Overriding the development ports
+
+The defaults are the ports Vite and Laravel use out of the box: **5173** for
+the frontend and **8000** for the backend.
+
+The frontend is served by the Ionic CLI (`ionic serve`), the way an Ionic
+app is served. The CLI always hands its own `--port` to Vite (8100 by
+default), so the project resolves the port before the server starts: the
+`serve:before` hook of `front/ionic.config.json` gives the CLI the port of
+the project, and `front/scripts/ionic-serve.mjs` does the same for
+`pnpm run dev`. A direct `ionic serve` and `pnpm run dev` therefore listen
+on the same port, and not on the default of the CLI.
+
+Each port has its own place to live, and the value that wins is the one
+read first:
+
+1. The shell, for a single run. `FRONT_PORT` and `BACK_PORT` override
+   everything else, which is what a developer needs when the port of the
+   project is already taken by another project on the same machine:
+
+```bash
+FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
+```
+
+2. The env file of the mode, which is the default of the project. The
+   setup script writes the port there, so the value survives every run:
+   `FRONT_PORT` in `front/.env.development` (read by the Vite configuration)
+   and `SERVER_PORT` in `back/.env` (the variable `artisan serve` reads
+   itself). The frontend reads the file of the mode; the backend still reads
+   `back/.env`, because that is the file Laravel loads today.
+3. The default of the tool, **5173** for the frontend and **8000** for the
+   backend, when neither the shell nor the env file names a port.
+
+The env file that the frontend reads is `front/.env.development` in
+development mode, and `front/.env.production` in production mode. The
+`.env*.example` files next to them are templates: they are the seed of a
+real env file and no server ever reads them, so a change made only to a
+template changes nothing. The entry points of the frontend say where the
+port in use comes from, so the file that is really in charge is never a
+guess:
+
+```text
+ionic-serve: the frontend port is 5173 (from front/.env.development)
+```
+
+When a template declares a port that is not the one in use, the same entry
+point warns about it and names the file the frontend reads.
+
+The port of the frontend has ONE home: the env file of the mode. The other
+variants do not decide it: the generic file `front/.env` (the base of every
+mode) and the local ones `front/.env.local` and `front/.env.development.local`.
+A `FRONT_PORT` written in any of them does not decide anything, and the entry
+points say so and name the file the value belongs in:
+
+```text
+ionic-serve: front/.env declares FRONT_PORT=5174, but the port of the frontend does not come from that file: the port in use comes from front/.env.development. Move FRONT_PORT to front/.env.development, or delete front/.env.
+```
+
+Every extra variant would be another guess for the developer, so there is
+only one: the file of the mode decides, and the shell decides over it.
+
+To keep a different port for good, change `FRONT_PORT` in
+`front/.env.development` (the setup script writes that file from the
+`FRONTEND_URL` of the backend, so the two entries below have to follow) or
+start a single run with `FRONT_PORT=5174 pnpm run dev`.
+
+Both variables describe a development server, so the setup script only
+writes them in development mode. In production the API runs behind nginx and
+the frontend is served as a static bundle: no port is part of that contract,
+and the env files of production carry the real URLs instead.
+
+The frontend refuses to start when its port is occupied instead of moving to
+the next free port: a second instance that silently listens somewhere else
+would serve a new UI against the backend of the first one.
+
+Two things follow when the frontend port changes:
+
+- `FRONTEND_URL` in `back/.env` must point to the new port, otherwise the
+  backend keeps generating links to the old one.
+- `SANCTUM_STATEFUL_DOMAINS` in `back/.env` must list the new port, otherwise
+  the API answers the browser without the stateful session cookie.
+
+To stop a run that is still holding the ports:
+
+```bash
+pnpm run dev:stop
+```
+
+The stop script resolves the ports the same way, so it stops the servers that
+were actually started. A run started with an override is stopped with the
+same override:
+
+```bash
+FRONT_PORT=8201 pnpm run dev:stop
+```
+
 ---
 
 ## Initial Setup (First Run)
@@ -182,10 +278,10 @@ On first access, the SSO server runs a setup wizard:
 
 | Variable                 | Description            | Example                 |
 | ------------------------ | ---------------------- | ----------------------- |
-| `APP_URL`                | Application URL        | `http://localhost:8001` |
+| `APP_URL`                | Application URL        | `http://localhost:8000` |
 | `DB_CONNECTION`          | Database driver        | `mysql`                 |
 | `CACHE_STORE`            | Cache driver           | `database`              |
-| `JWT_ISSUER`             | JWT issuer             | `http://localhost:8001` |
+| `JWT_ISSUER`             | JWT issuer             | `http://localhost:8000` |
 | `JWT_TOKEN_EXPIRATION`   | Token lifetime (sec)   | `3600`                  |
 | `JWT_REFRESH_EXPIRATION` | Refresh lifetime (sec) | `2592000`               |
 | `JWT_REFRESH_INACTIVITY` | Max inactivity (sec)   | `604800`                |
@@ -212,7 +308,7 @@ Vite automatically loads the correct environment file based on the command:
 ### 1. Direct Login (API)
 
 ```bash
-curl -X POST http://localhost:8001/api/login \
+curl -X POST http://localhost:8000/api/login \
   -H "Content-Type: application/json" \
   -d '{
     "email": "user@example.com",
@@ -237,7 +333,7 @@ curl -X POST http://localhost:8001/api/login \
 **Step 1 - Authorization Request (authenticated):**
 
 ```bash
-curl -X POST http://localhost:8001/api/oauth/authorize \
+curl -X POST http://localhost:8000/api/oauth/authorize \
   -H "Authorization: Bearer {user_jwt}" \
   -H "Content-Type: application/json" \
   -d '{
@@ -252,7 +348,7 @@ curl -X POST http://localhost:8001/api/oauth/authorize \
 **Step 2 - Token Exchange (public):**
 
 ```bash
-curl -X POST http://localhost:8001/api/oauth/token \
+curl -X POST http://localhost:8000/api/oauth/token \
   -H "Content-Type: application/json" \
   -d '{
     "code": "authorization_code",
@@ -327,7 +423,7 @@ Every application using this SSO must register as an **SSO Client** with a uniqu
 ### Create Client (Admin Only)
 
 ```bash
-curl -X POST http://localhost:8001/api/admin/clients \
+curl -X POST http://localhost:8000/api/admin/clients \
   -H "Authorization: Bearer {admin_token}" \
   -H "Content-Type: application/json" \
   -d '{
@@ -372,15 +468,19 @@ The frontend admin panel (`/admin`) provides a web interface to manage:
 
 ```bash
 # Backend
-php artisan serve --port=8001       # Start server
+php artisan serve --port=8000       # Start server
 php artisan route:list               # List routes
 php artisan db:seed                  # Seed database
 php artisan migrate                  # Run migrations
 php artisan config:clear             # Clear config cache
 
 # Frontend
-pnpm run dev                        # Development server
-pnpm run build                      # Production build (lint + typecheck)
+pnpm run dev                        # Development server (port 5173)
+pnpm run build                      # Production build (vue-tsc typecheck + Vite)
+pnpm run lint                       # Lint (oxlint + ESLint)
+
+# Root monorepo
+pnpm run dev:stop                   # Stop the local dev servers (same ports the run used)
 ```
 
 ---

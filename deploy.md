@@ -126,7 +126,7 @@ Access the production application at: [SSO Server](https://sso.example.com)
 ```text
 ┌─────────────────────────────────────────────────────────────────┐
 │                        SSO FRONTEND                             │
-│                   localhost:8001                                 │
+│                   localhost:8000                                 │
 │                              │                                  │
 │   1. User enters credentials                                    │
 │   2. Sends credentials to SSO Backend                           │
@@ -137,7 +137,7 @@ Access the production application at: [SSO Server](https://sso.example.com)
                                ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                        SSO BACKEND                              │
-│                   localhost:8001                                │
+│                   localhost:8000                                │
 │                              │                                  │
 │   1. Validates user credentials                                 │
 │   2. Creates user session                                       │
@@ -234,7 +234,7 @@ php artisan db:seed --class=RoleSeeder
 php artisan db:seed --class=SettingSeeder
 
 # Start server
-php artisan serve --port=8001
+php artisan serve --port=8000
 ```
 
 ### 2. Frontend
@@ -527,9 +527,9 @@ Then `php artisan config:clear && php artisan config:cache`, and confirm the liv
 
 | Service            | Development             | Production                      |
 | ------------------ | ----------------------- | ------------------------------- |
-| SSO Backend API    | `http://localhost:8001` | `https://sso.example.com`       |
+| SSO Backend API    | `http://localhost:8000` | `https://sso.example.com`       |
 | SSO Frontend       | `http://localhost:5173` | `https://panel.sso.example.com` |
-| Portfolio Backend  | `http://localhost:8001` | `https://api.sso.example.com`   |
+| Portfolio Backend  | `http://localhost:8000` | `https://api.sso.example.com`   |
 | Portfolio Frontend | `http://localhost:5174` | `https://example.com`           |
 
 ---
@@ -542,7 +542,7 @@ Then `php artisan config:clear && php artisan config:cache`, and confirm the liv
 > lives in `AGENTS.md` under "Release Conventions". This section only covers
 > the `dryrun` tag suffix for pipeline validation.
 
-To exercise the GitLab CI pipeline end-to-end against the real server without
+To exercise the GitHub Actions pipeline end-to-end against the real server without
 polluting the release history, push a tag with the `-dryrun.N` suffix:
 
 ```bash
@@ -557,8 +557,8 @@ The pipeline accepts `vX.Y.Z`, `vX.Y.Z-alpha.N`, `vX.Y.Z-beta.N`,
 `vX.Y.Z-rc.N`, and `vX.Y.Z-dryrun.N`. Anything else is ignored.
 
 ⚠️ **Important:** `dryrun` tags trigger the full pipeline including deploy,
-but they never publish `@dowardev/sso-client` — npm publishing is manual
-from your local terminal (see "Publishing sso-client to npm" below).
+but they never publish: the publish jobs (`publish:npm` and `publish:composer`)
+only run for a stable `vX.Y.Z` tag.
 
 ---
 
@@ -721,7 +721,7 @@ periodically.
 
 ```bash
 # Backend (from back/)
-php artisan serve --port=8001  # Start server on port 8001
+php artisan serve --port=8000  # Start server on port 8000
 php artisan route:list          # List registered routes
 php artisan config:clear       # Clear configuration cache
 php artisan migrate            # Run migrations
@@ -729,11 +729,49 @@ php artisan db:seed            # Seed database
 
 # Frontend (from front/)
 pnpm run dev                   # Development server (port 5173)
-pnpm run build                 # Production build (lint + typecheck)
+pnpm run build                 # Production build (vue-tsc typecheck + Vite)
 
 # Root monorepo
 pnpm run dev                   # Start frontend + backend concurrently
+pnpm run dev:stop              # Stop the local dev servers
 ```
+
+The development ports default to the ones the tools use out of the box,
+**5173** (frontend) and **8000** (backend). Each port lives in the env file
+of the project, which the setup script writes: `FRONT_PORT` in
+`front/.env.development` and `SERVER_PORT` in `back/.env`. The shell
+overrides that value for a single run, for the case where another project
+already holds the port:
+
+```bash
+FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
+```
+
+The env file the frontend reads is `front/.env.development` in development
+mode and `front/.env.production` in production mode. The `.env*.example`
+files next to them are templates, and no server reads them: a port changed
+only in a template changes nothing. The entry points of the frontend print
+the port in use and the file it comes from, and warn when a template
+declares a port that is not the one in use.
+
+The frontend is served by the Ionic CLI, which always passes its own
+`--port` to Vite (8100 by default). The `serve:before` hook of
+`front/ionic.config.json` (`front/scripts/ionic-serve-before.js`) gives the
+CLI the port of the project before it computes the final one, and
+`front/scripts/ionic-serve.mjs` does the same for `pnpm run dev`, so a
+direct `ionic serve` and `pnpm run dev` listen on the same port. The stop
+script resolves the ports the same way, so a run started with an override is
+stopped with the same override (`FRONT_PORT=8201 pnpm run dev:stop`).
+
+Both variables describe a development server, so the setup script only
+writes them in development mode. In production the API runs behind nginx and
+the frontend is served as a static bundle, so the env files of production
+carry the real URLs and no port.
+
+The frontend refuses to start when its port is occupied, so a second run
+cannot end up serving a new UI against the backend of the first one. When the
+frontend port changes, `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS` in
+`back/.env` have to follow it.
 
 ## License
 
@@ -750,6 +788,11 @@ See `LICENSE-COMMERCIAL.md` for commercial licensing options.
 The `@dowardev/sso-client` package lives in `packages/sso-client/` of this monorepo.
 Unlike sso-server, npm accepts the package directly from the subdirectory — no
 mirror repo is required.
+
+> **The pipeline publishes it.** The `publish:npm` job of
+> `.github/workflows/ci.yml` publishes the package automatically when the release
+> tag is a stable semver tag (`vX.Y.Z`). The procedure below is the manual
+> fallback for a hotfix outside a release.
 
 ### One-time setup
 
@@ -789,22 +832,27 @@ git push origin <branch>
 
 The `dowardev/sso-server` Composer package lives in `packages/sso-server/` of this
 monorepo. Packagist requires `composer.json` at the repository root, so we maintain a
-mirror repo at `gitlab.com/dowardev/sso-server` via `git subtree split`.
+mirror repo at `github.com/dowardev/sso-server` via `git subtree split`.
+
+> **The pipeline publishes it.** The `publish:composer` job of
+> `.github/workflows/ci.yml` performs the split, pushes it to the mirror repo and
+> tags it, and it runs only for a stable semver tag (`vX.Y.Z`). The procedure
+> below is the manual fallback for a hotfix outside a release.
 
 ### One-time setup
 
-1. Create a blank repo `gitlab.com/dowardev/sso-server` (public, no README/LICENSE).
+1. Create a blank repo `github.com/dowardev/sso-server` (public, no README/LICENSE).
 2. From the monorepo root:
    ```bash
    git subtree split --prefix=packages/sso-server -b sso-server-split
    git checkout sso-server-split
    composer install
-   vendor/bin/phpunit     # verify 31 tests pass
+   vendor/bin/phpunit     # verify the test suite passes
    git checkout <original-branch>
    ```
 3. Add the mirror remote and push:
    ```bash
-   git remote add sso-server-mirror git@gitlab.com:dowardev/sso-server.git
+   git remote add sso-server-mirror git@github.com:dowardev/sso-server.git
    git push sso-server-mirror sso-server-split:main
    ```
 4. Tag the first release and push:
@@ -813,9 +861,13 @@ mirror repo at `gitlab.com/dowardev/sso-server` via `git subtree split`.
    git push sso-server-mirror v0.1.0
    ```
 5. Register at `packagist.org/packages/submit` with URL
-   `https://gitlab.com/dowardev/sso-server.git` (the mirror, NOT the monorepo).
+   `https://github.com/dowardev/sso-server.git` (the mirror, NOT the monorepo).
 
 ### Updating for a new release
+
+The `sso-server-mirror` remote must point to the mirror that Packagist reads
+(`git@github.com:dowardev/sso-server.git`). Older clones still have it pointing
+to the legacy GitLab mirror; check it with `git remote -v` before pushing.
 
 ```bash
 cd /home/dowardev/Documentos/programacion/sso
@@ -828,8 +880,8 @@ git push sso-server-mirror vX.Y.Z
 Packagist updates automatically when the new tag is pushed.
 
 ### Notes
-- The mirror repo should NOT have CI/CD pipelines configured; updates are manual.
-- Tags use standard semver `vX.Y.Z`. The `glab-head` remote mirrors the monorepo to
-  GitLab but has no CI triggers for the mirror repo.
-- The monorepo itself (`gitlab.com/dowardev/sso`) does not need tags for sso-server
+- The mirror repo should NOT have CI/CD pipelines configured; the publication is
+  driven by the monorepo workflow.
+- Tags use standard semver `vX.Y.Z`.
+- The monorepo itself (`github.com/dowardev/sso`) does not need tags for sso-server
   releases — all release metadata lives in the mirror.

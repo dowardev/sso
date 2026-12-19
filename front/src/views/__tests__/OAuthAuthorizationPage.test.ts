@@ -56,12 +56,12 @@ describe('OAuthAuthorizationPage', () => {
   });
 
   it('muestra el logo de branding configurado en el header de la AuthCard', () => {
-    logoUrl.value = 'http://localhost:8001/storage/branding/auth-logo.png';
+    logoUrl.value = 'http://localhost:8000/storage/branding/auth-logo.png';
 
     const wrapper = mountPage();
 
     expect(wrapper.find('img.auth-logo').attributes('src')).toBe(
-      'http://localhost:8001/storage/branding/auth-logo.png'
+      'http://localhost:8000/storage/branding/auth-logo.png'
     );
   });
 

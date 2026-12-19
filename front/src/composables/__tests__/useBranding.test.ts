@@ -24,7 +24,7 @@ describe('useBranding', () => {
     const { logoUrl, loadBranding } = useBranding()
     await loadBranding()
 
-    expect(logoUrl.value).toBe('http://localhost:8001/storage/branding/auth-logo.png')
+    expect(logoUrl.value).toBe('http://localhost:8000/storage/branding/auth-logo.png')
   })
 
   it('mantiene URLs absolutas sin resolver', async () => {

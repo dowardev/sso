@@ -31,12 +31,12 @@ describe('AuthCard', () => {
     });
 
   it('muestra el logo de branding configurado en el header por defecto', () => {
-    logoUrl.value = 'http://localhost:8001/storage/branding/auth-logo.png';
+    logoUrl.value = 'http://localhost:8000/storage/branding/auth-logo.png';
 
     const wrapper = mountCard();
 
     expect(wrapper.find('img.auth-logo').attributes('src')).toBe(
-      'http://localhost:8001/storage/branding/auth-logo.png'
+      'http://localhost:8000/storage/branding/auth-logo.png'
     );
   });
 

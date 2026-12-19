@@ -145,6 +145,18 @@ normalize_url() {
     echo "$value"
 }
 
+# The port of a URL, empty when the URL does not carry one.
+url_port() {
+    local value="$1"
+    local port
+    port="$(echo "$value" | sed -E 's|^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*:([0-9]+).*|\1|')"
+    # When the pattern did not match, the URL has no port.
+    if [ "$port" = "$value" ]; then
+        port=""
+    fi
+    printf '%s' "$port"
+}
+
 detect_hosting() {
     if [ -d "/usr/local/cpanel" ] || [ -n "${CPANEL:-}" ]; then
         echo "shared"
@@ -308,7 +320,7 @@ configure_backend() {
         fi
 
         app_url="$(normalize_url "${SSO_APP_URL:-${prev_app_url:-$(get_env_default APP_URL "$example_file")}}")"
-        frontend_url="$(normalize_url "${SSO_FRONTEND_URL:-${prev_frontend_url:-$(get_env_default FRONTEND_URL "$example_file")}}")"
+        frontend_url="$(normalize_url "${SSO_FRONTEND_URL:-${prev_frontend_url:-http://localhost:${FRONT_PORT:-5173}}}")"
         app_name="${SSO_APP_NAME:-${prev_app_name:-$(get_env_default APP_NAME "$example_file" | tr -d '"')}}"
         db_connection="${db_connection:-$(get_env_default DB_CONNECTION "$example_file")}"
         db_host="${SSO_DB_HOST:-$prev_db_host}"
@@ -325,8 +337,13 @@ configure_backend() {
     else
         local default_app_name default_app_url default_frontend_url
         default_app_name="${prev_app_name:-$(grep -E "^APP_NAME=" "$example_file" | cut -d= -f2- | tr -d '"' || echo "SSO Server")}"
-        default_app_url="${prev_app_url:-$(grep -E "^APP_URL=" "$example_file" | cut -d= -f2- || echo "http://localhost:8001")}"
-        default_frontend_url="${prev_frontend_url:-$(grep -E "^FRONTEND_URL=" "$example_file" | cut -d= -f2- || echo "http://localhost:5173")}"
+        # An explicit BACK_PORT wins over the example file, so the default
+        # backend URL does not keep pointing at the port of the example.
+        default_app_url="${prev_app_url:-$(grep -E "^APP_URL=" "$example_file" | cut -d= -f2- | tr -d '"' || echo "http://localhost:8000")}"
+        if [ -z "${prev_app_url:-}" ] && [ -n "${BACK_PORT:-}" ]; then
+            default_app_url="http://localhost:${BACK_PORT}"
+        fi
+        default_frontend_url="${prev_frontend_url:-http://localhost:${FRONT_PORT:-5173}}"
 
         app_name="$(ask "App name" "$default_app_name")"
         # Persist immediately so a cancelled/failed run keeps answered values.
@@ -334,13 +351,13 @@ configure_backend() {
         while :; do
             app_url="$(ask "App URL" "$default_app_url")"
             app_url="$(normalize_url "$app_url")" && break
-            log_error "URL cannot be empty. Enter something like http://localhost:8001"
+            log_error "URL cannot be empty. Enter something like http://localhost:${BACK_PORT:-8000}"
         done
         sed_set ".env" "APP_URL" "$app_url"
         while :; do
             frontend_url="$(ask "Frontend URL" "$default_frontend_url")"
             frontend_url="$(normalize_url "$frontend_url")" && break
-            log_error "URL cannot be empty. Enter something like http://localhost:5173"
+            log_error "URL cannot be empty. Enter something like http://localhost:${FRONT_PORT:-5173}"
         done
         sed_set ".env" "FRONTEND_URL" "$frontend_url"
 
@@ -414,6 +431,17 @@ configure_backend() {
     sed_set ".env" "APP_URL" "$app_url"
     sed_set ".env" "FRONTEND_URL" "$frontend_url"
     sed_set ".env" "SANCTUM_STATEFUL_DOMAINS" "$sanctum_stateful_domains"
+    # The port of the development server. `artisan serve` reads it from
+    # SERVER_PORT, so it is the default of the project and an explicit
+    # BACK_PORT overrides it for a single run. In production the app runs
+    # behind nginx/php-fpm and nothing reads it, so the variable is only
+    # written in development.
+    if [ "$DEV_MODE" = true ]; then
+        local server_port
+        server_port="${BACK_PORT:-$(url_port "$app_url")}"
+        [ -n "$server_port" ] || server_port="8000"
+        sed_set ".env" "SERVER_PORT" "$server_port"
+    fi
     sed_set ".env" "DB_CONNECTION" "$db_connection"
     sed_set ".env" "DB_HOST" "$db_host"
     sed_set ".env" "DB_PORT" "$db_port"
@@ -663,13 +691,26 @@ configure_frontend() {
     fi
 
     local backend_url default_api_url
-    backend_url="$(grep -E "^APP_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "http://localhost:8001")"
+    backend_url="$(grep -E "^APP_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "http://localhost:8000")"
     default_api_url="${prev_api_url:-${backend_url}/api}"
 
     local api_url
     api_url="$(ask "VITE_API_URL" "$default_api_url")"
     # Persist immediately so a cancelled/failed run keeps the answered value.
     sed_set "$target_file" "VITE_API_URL" "$api_url"
+
+    # The port of the development server. The Vite configuration reads it
+    # from this file, so it is the default of the project and an explicit
+    # FRONT_PORT overrides it for a single run. In production the frontend
+    # is served by nginx and Vite does not run, so the variable is only
+    # written in development.
+    if [ "$DEV_MODE" = true ]; then
+        local frontend_url front_port
+        frontend_url="$(grep -E "^FRONTEND_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "")"
+        front_port="${FRONT_PORT:-$(url_port "$frontend_url")}"
+        [ -n "$front_port" ] || front_port="5173"
+        sed_set "$target_file" "FRONT_PORT" "$front_port"
+    fi
 
     log_ok "Frontend configured"
     cd "$SCRIPT_DIR"
@@ -782,7 +823,7 @@ healthcheck() {
     fi
 
     local app_url_val port
-    app_url_val="$(grep -E "^APP_URL=" ".env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "http://localhost:8001")"
+    app_url_val="$(grep -E "^APP_URL=" ".env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "http://localhost:8000")"
     port="$(echo "$app_url_val" | sed -E 's|^https?://[^:]+:?([0-9]+).*|\1|')"
     if [ "$port" = "$app_url_val" ] || [ -z "$port" ]; then
         if echo "$app_url_val" | grep -q "^https:"; then port=443; else port=80; fi

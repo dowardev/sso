@@ -107,7 +107,7 @@ class JwtService
 
         $this->tokenExpiration = config('jwt.token_expiration', 3600);
         $this->idTokenExpiration = (int) config('jwt.id_token_expiration', 600);
-        $this->issuer = config('jwt.issuer', 'http://localhost:8001');
+        $this->issuer = config('jwt.issuer', 'http://localhost:8000');
         $this->activeKeys = $this->loadActiveKeys();
     }
 
