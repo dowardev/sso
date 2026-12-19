@@ -21,6 +21,7 @@ import {
   assertPortAvailable,
   describeIonicPort,
   formatPortReport,
+  formatShadowWarning,
   formatTemplateWarning,
   FRONT_DIR,
   resolveIonicPort,
@@ -38,12 +39,16 @@ export function buildServeArgs(params) {
 }
 
 async function main() {
-  const { port, origin, templates } = describeIonicPort();
+  const { port, origin, templates, shadowed } = describeIonicPort();
   const args = buildServeArgs({ port, extra: process.argv.slice(2) });
 
   await assertPortAvailable({ port });
 
   console.log(`ionic-serve: ${formatPortReport({ port, origin })}`);
+
+  for (const entry of shadowed) {
+    console.warn(`ionic-serve: ${formatShadowWarning({ shadowed: entry, origin })}`);
+  }
 
   for (const template of templates) {
     console.warn(`ionic-serve: ${formatTemplateWarning({ template, origin })}`);

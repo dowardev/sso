@@ -22,6 +22,7 @@ import {
   assertPortAvailable,
   describeIonicPort,
   formatPortReport,
+  formatShadowWarning,
   formatTemplateWarning,
   resolveIonicPort,
 } from './ionic-port.mjs';
@@ -55,11 +56,15 @@ export default async function serveBefore(input, params = {}) {
     return;
   }
 
-  const { port, origin, templates } = describeIonicPort(params);
+  const { port, origin, templates, shadowed } = describeIonicPort(params);
 
   await assertPortAvailable({ port });
 
   console.log(formatPortReport({ port, origin }));
+
+  for (const entry of shadowed) {
+    console.warn(formatShadowWarning({ shadowed: entry, origin }));
+  }
 
   for (const template of templates) {
     console.warn(formatTemplateWarning({ template, origin }));

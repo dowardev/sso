@@ -148,10 +148,20 @@ export function frontEnvTemplates(params: { dir: string }): string[] {
  * developer asks when the port is not the one they expected: which file
  * carries the value that the server actually used.
  */
+/**
+ * A declaration of the port in an env file that does not decide the port,
+ * because another env file - or the shell - wins over it.
+ */
+export interface ShadowedPortDeclaration {
+  file: string;
+  value: string;
+}
+
 export interface FrontPortOrigin {
   source: 'shell' | 'file' | 'default';
   file?: string;
   value?: string;
+  shadowed?: ShadowedPortDeclaration[];
 }
 
 export function resolveFrontPortOrigin(params: {
@@ -160,23 +170,38 @@ export function resolveFrontPortOrigin(params: {
 }): FrontPortOrigin {
   const { shell, files = [] } = params;
 
-  const shellValue = shell.FRONT_PORT;
-
-  if (shellValue !== undefined && shellValue.trim() !== '') {
-    return { source: 'shell', value: shellValue.trim() };
-  }
-
-  let origin: FrontPortOrigin = { source: 'default' };
+  // The env files of the frontend are read in the order Vite reads them, so
+  // the last declaration is the one a reader sees. The earlier ones are
+  // declared but shadowed: a developer who edited one of them expects the
+  // port to move, and it does not.
+  const declarations: ShadowedPortDeclaration[] = [];
 
   for (const file of files) {
     const value = readEnvFileValue({ file, key: 'FRONT_PORT' });
 
     if (value !== undefined && value.trim() !== '') {
-      origin = { source: 'file', file, value: value.trim() };
+      declarations.push({ file, value: value.trim() });
     }
   }
 
-  return origin;
+  const shellValue = shell.FRONT_PORT;
+
+  if (shellValue !== undefined && shellValue.trim() !== '') {
+    return { source: 'shell', value: shellValue.trim(), shadowed: declarations };
+  }
+
+  const winner = declarations[declarations.length - 1];
+
+  if (!winner) {
+    return { source: 'default', shadowed: [] };
+  }
+
+  return {
+    source: 'file',
+    file: winner.file,
+    value: winner.value,
+    shadowed: declarations.slice(0, -1),
+  };
 }
 
 /**

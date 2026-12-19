@@ -76,6 +76,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `front/tests/unit/portOrigin.spec.ts` (new) — pins the origin of the port (the shell, the env file, the default of Vite), the report, and the warning about the templates.
     - `README.md`, `AGENTS.md`, `deploy.md` — name the env file the frontend reads and say that the `.env*.example` files are templates.
 
+- **The frontend says when an env file that declares the port is overridden by another one**: the frontend reads several env files and the most specific one wins (`front/.env` is the base, `front/.env.development` overrides it in development mode), so a port written in `front/.env` was inert while `front/.env.development` declared the port too, and nothing said so: the server kept the port of the file it reads, with no hint about the file that had just been edited. Both entry points now warn about every env file that declares the port and does not decide it, name the file that wins, and say which file to edit.
+    - `front/config/devPorts.ts` — `resolveFrontPortOrigin()` also returns the declarations that are shadowed, with the file and the value they declare.
+    - `front/scripts/ionic-port.mjs` — `describeIonicPort()` gathers them and `formatShadowWarning()` turns them into the line the entry points print.
+    - `front/scripts/ionic-serve.mjs`, `front/scripts/ionic-serve-before.js` — both print the warning, so `pnpm run dev` and a direct `ionic serve` say the same thing.
+    - `front/tests/unit/portOrigin.spec.ts` — pins the warning for the env file that another env file overrides, for the shell that overrides it, and the absence of the warning when no env file is shadowed.
+    - `README.md`, `AGENTS.md` — state the precedence of the env files and the warning about the file that is overridden.
+
 ### Fixed
 
 - **The stop script no longer mistakes the test runner for a development server**: the detection of a development server matched any command line that contained `vite`, and `vitest` contains that substring, so the Vitest runner was a candidate for termination. The suite that pins the safety of the stop script could therefore terminate the runner that executes it, which is what broke the `frontend_test_unit` job of the pipeline (the job was terminated with exit code 143 while the suite was running). The patterns are now exact, the test starts its listeners through an intermediate helper so the runner is never the parent of a listener, and a real `vite` process is still recognised through the entry points the package managers actually use.

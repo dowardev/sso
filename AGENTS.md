@@ -123,6 +123,8 @@ cd front && pnpm run lint
   `front/.env` is the base, and `front/.env.development` overrides it in
   development mode. A `FRONT_PORT` written only in `front/.env` has no
   effect while `front/.env.development` declares the port too
+- When an env file declares the port and another one wins over it, the entry
+  points say it and name the file to edit
 - Both port variables describe a development server, so the setup script
   writes them only in development mode. In production the API runs behind
   nginx and the frontend is a static bundle: the env files carry the real

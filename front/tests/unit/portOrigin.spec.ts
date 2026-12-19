@@ -16,6 +16,7 @@ import { frontEnvFiles, resolveFrontPortOrigin } from '../../config/devPorts';
 import {
   describeIonicPort,
   formatPortReport,
+  formatShadowWarning,
   formatTemplateWarning,
 } from '../../scripts/ionic-port.mjs';
 
@@ -242,5 +243,73 @@ describe('the templates that the frontend does not read', () => {
 
     expect(warning).toContain(`Edit ${join(dir, '.env.development')}`);
     expect(warning).toContain('start this one with FRONT_PORT=5174');
+  });
+});
+
+describe('the env files that declare the port but do not decide it', () => {
+  it('are reported when a more specific env file wins over them', () => {
+    const dir = fixture({ files: {
+      '.env': 'FRONT_PORT=5175\n',
+      '.env.development': 'FRONT_PORT=5174\n',
+    } });
+
+    const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
+
+    expect(described.port).toBe(5174);
+    expect(described.shadowed).toHaveLength(1);
+    expect(described.shadowed[0].file).toBe(join(dir, '.env'));
+    expect(described.shadowed[0].value).toBe('5175');
+
+    const warning = formatShadowWarning({
+      shadowed: described.shadowed[0],
+      origin: described.origin,
+    });
+
+    expect(warning).toContain(join(dir, '.env'));
+    expect(warning).toContain('FRONT_PORT=5175');
+    expect(warning).toContain(join(dir, '.env.development'));
+    expect(warning).toContain('FRONT_PORT=5174');
+    expect(warning).toContain(`Edit ${join(dir, '.env.development')}`);
+    expect(warning).toContain(`delete ${join(dir, '.env')}`);
+  });
+
+  it('are reported when the shell wins over them', () => {
+    const dir = fixture({ files: { '.env': 'FRONT_PORT=5175\n' } });
+
+    const described = describeIonicPort({
+      shell: { FRONT_PORT: '5301' },
+      dir,
+      mode: 'development',
+    });
+
+    expect(described.shadowed).toHaveLength(1);
+
+    const warning = formatShadowWarning({
+      shadowed: described.shadowed[0],
+      origin: described.origin,
+    });
+
+    expect(warning).toContain('the shell overrides it with FRONT_PORT=5301');
+    expect(warning).toContain(`Write FRONT_PORT=5301 in ${join(dir, '.env')}`);
+  });
+
+  it('are not reported when no env file is shadowed', () => {
+    const dir = fixture({ files: { '.env.development': 'FRONT_PORT=5174\n' } });
+
+    const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
+
+    expect(described.shadowed).toHaveLength(0);
+  });
+
+  it('are not reported when they declare the port in use', () => {
+    const dir = fixture({ files: {
+      '.env': 'FRONT_PORT=5174\n',
+      '.env.development': 'FRONT_PORT=5174\n',
+    } });
+
+    const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
+
+    expect(described.port).toBe(5174);
+    expect(described.shadowed).toHaveLength(0);
   });
 });

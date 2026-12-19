@@ -104,6 +104,14 @@ export function describeIonicPort(params = {}) {
     port,
     origin: { ...origin, file: originFile, display: displayPath({ file: originFile }) },
     templates,
+    shadowed: (origin.shadowed ?? [])
+      // A file that declares the port in use agrees with the port that runs:
+      // there is nothing to warn about, the files simply say the same thing.
+      .filter((entry) => entry.value !== String(port))
+      .map((entry) => ({
+        ...entry,
+        display: displayPath({ file: entry.file }),
+      })),
   };
 }
 
@@ -164,6 +172,42 @@ export function formatTemplateWarning(params = {}) {
     `${template.display ?? template.file} declares FRONT_PORT=${template.value}, but the frontend ` +
     `does not read that file in development mode: ${source}. ${advice}`
   );
+}
+
+/**
+ * The warning about an env file that declares the port but does not decide
+ * it.
+ *
+ * The frontend reads several env files and the most specific one wins, so a
+ * port written in `front/.env` is inert while `front/.env.development`
+ * declares the port too. The file the developer edited is a real env file,
+ * not a template, so the warning about the templates does not cover it: the
+ * entry points have to say that the file they edited is shadowed, and which
+ * file to edit instead.
+ */
+export function formatShadowWarning(params = {}) {
+  const { shadowed, origin } = params;
+  const file = shadowed.display ?? shadowed.file;
+
+  let winner;
+  let advice;
+
+  if (origin?.source === 'file') {
+    const winnerFile = origin.display ?? origin.file;
+
+    winner = `${winnerFile} declares FRONT_PORT=${origin.value} and it wins`;
+    advice = `Edit ${winnerFile}, or delete ${file}.`;
+  } else if (origin?.source === 'shell') {
+    winner = `the shell overrides it with FRONT_PORT=${origin.value}`;
+    advice = origin.file
+      ? `Write FRONT_PORT=${origin.value} in ${origin.display ?? origin.file} to make that file agree with the port in use.`
+      : `Write FRONT_PORT=${origin.value} in the env file of the frontend to make it agree with the port in use.`;
+  } else {
+    winner = 'no env file of the frontend declares FRONT_PORT, so the default of Vite wins';
+    advice = `Delete ${file}, or write FRONT_PORT there.`;
+  }
+
+  return `${file} declares FRONT_PORT=${shadowed.value}, but ${winner}. ${advice}`;
 }
 
 /**

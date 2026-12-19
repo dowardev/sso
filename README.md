@@ -212,6 +212,10 @@ The frontend reads more than one env file, and the most specific one wins:
 development mode. A `FRONT_PORT` written only in `front/.env` therefore has
 no effect while `front/.env.development` declares the port too.
 
+When an env file declares the port and another one wins over it, the entry
+points say it and name the file to edit, so the file that was edited is
+never a mystery.
+
 To keep a different port for good, change `FRONT_PORT` in
 `front/.env.development` (the setup script writes that file from the
 `FRONTEND_URL` of the backend, so the two entries below have to follow) or
