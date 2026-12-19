@@ -280,7 +280,39 @@ describe.skipIf(discoveryTools.length === 0)('the development stop script', () =
 
     const result = await runStop({
       port,
-      env: { BACK_PORT: undefined, BACK_ENV_FILES: envFile },
+      env: { BACK_PORT: undefined, FRONT_PORT: '5999', BACK_ENV_FILES: envFile },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
+
+  it('takes the backend port from the file of the mode, the same way the server does', async () => {
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
+    const modeFile = writeEnvFile({ values: { SERVER_PORT: String(port) } });
+
+    const result = await runStop({
+      port,
+      env: {
+        BACK_PORT: undefined,
+        FRONT_PORT: '5999',
+        BACK_ENV_FILES: undefined,
+        BACK_MODE_FILE: modeFile,
+      },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
+
+  it('takes the backend port from an exported SERVER_PORT, the same way the server does', async () => {
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: repoRoot });
+
+    const result = await runStop({
+      port,
+      env: { BACK_PORT: undefined, FRONT_PORT: '5999', SERVER_PORT: String(port) },
     });
 
     expect(await waitForExit(pid)).toBe(true);

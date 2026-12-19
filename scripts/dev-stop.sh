@@ -20,14 +20,23 @@ DEFAULT_BACK_PORT=8000
 # they are not in the list.
 FRONT_ENV_FILES="${FRONT_ENV_FILES:-$PROJECT_ROOT/front/.env.development}"
 
-# The env file of the backend. Laravel reads `back/.env`, unless the
-# environment names another mode and that file exists.
-if [ -z "${BACK_ENV_FILES:-}" ]; then
-  if [ -n "${APP_ENV:-}" ]; then
-    BACK_ENV_FILES="$PROJECT_ROOT/back/.env.${APP_ENV} $PROJECT_ROOT/back/.env"
+# The env file of the backend. The file of the mode decides the port, the same
+# way the server resolves it (see back/bootstrap/env-port.php): the mode is
+# `production` only when APP_ENV=production is exported. The generic file is
+# the fallback of Laravel, so it is the second one of the list.
+BACK_MODE="${BACK_MODE:-}"
+if [ -z "$BACK_MODE" ]; then
+  if [ "${APP_ENV:-}" = "production" ]; then
+    BACK_MODE="production"
   else
-    BACK_ENV_FILES="$PROJECT_ROOT/back/.env"
+    BACK_MODE="development"
   fi
+fi
+
+BACK_MODE_FILE="${BACK_MODE_FILE:-$PROJECT_ROOT/back/.env.$BACK_MODE}"
+
+if [ -z "${BACK_ENV_FILES:-}" ]; then
+  BACK_ENV_FILES="$BACK_MODE_FILE $PROJECT_ROOT/back/.env"
 fi
 
 # The value of a key in an env file, without the quotes around it. The
@@ -79,7 +88,8 @@ front_port() {
   printf '%s' "$DEFAULT_FRONT_PORT"
 }
 
-# The port of the backend: the shell, then the env file, then the default.
+# The port of the backend: the shell, then the environment, then the env file
+# of the mode, then the generic file, then the default.
 back_port() {
   if [ -n "${BACK_PORT:-}" ]; then
     if valid_port "$BACK_PORT"; then
@@ -88,6 +98,16 @@ back_port() {
     fi
 
     echo "dev-stop: ignoring the invalid BACK_PORT value \"$BACK_PORT\"" >&2
+  fi
+
+  # An exported SERVER_PORT is what the server listens on too.
+  if [ -n "${SERVER_PORT:-}" ]; then
+    if valid_port "$SERVER_PORT"; then
+      printf '%s' "$SERVER_PORT"
+      return 0
+    fi
+
+    echo "dev-stop: ignoring the invalid SERVER_PORT value \"$SERVER_PORT\"" >&2
   fi
 
   # The list is split on purpose: every entry is one path.
