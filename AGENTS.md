@@ -109,7 +109,7 @@ cd front && pnpm run lint
   CLI the port of the project before it computes the final one, and
   `front/scripts/ionic-serve.mjs` does the same for `pnpm run dev`, so a
   direct `ionic serve` and `pnpm run dev` listen on the same port
-- Each port has two places to live: the env file of the project is its
+- Each port has two places to live: the env file of the mode is its
   default (`FRONT_PORT` in `front/.env.development`, read by the Vite
   configuration; `SERVER_PORT` in `back/.env`, the variable `artisan serve`
   reads itself), and the shell overrides it for a single run. The shell wins
@@ -119,10 +119,12 @@ cd front && pnpm run lint
   nothing. The entry points of the frontend print the port and the file it
   comes from, and warn when a template declares a port that is not the one
   in use
-- The frontend reads several env files and the most specific one wins:
-  `front/.env` is the base, and `front/.env.development` overrides it in
-  development mode. A `FRONT_PORT` written only in `front/.env` has no
-  effect while `front/.env.development` declares the port too
+- The frontend reads the env file of the mode: `front/.env.development` in
+  development mode, plus the local overrides `front/.env.local` and
+  `front/.env.development.local`. The generic file `front/.env` is the base
+  of every mode and is not a source of the port: a `FRONT_PORT` written only
+  there has no effect, and the entry points say so and name the file the
+  value belongs in
 - When an env file declares the port and another one wins over it, the entry
   points say it and name the file to edit
 - Both port variables describe a development server, so the setup script

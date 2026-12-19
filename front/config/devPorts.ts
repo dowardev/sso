@@ -13,10 +13,17 @@
  *
  * Each port has one canonical value in its env file:
  *
- * - the frontend port lives in `FRONT_PORT`, in the env file of the frontend,
- *   because that is the file the Vite configuration reads;
+ * - the frontend port lives in `FRONT_PORT`, in the env file of the mode of
+ *   the frontend, because that is the file the Vite configuration reads;
  * - the backend port lives in `SERVER_PORT`, in the env file of the backend,
  *   because that is the variable `artisan serve` reads itself.
+ *
+ * The generic env file of the frontend (`.env`, without the name of a mode)
+ * is not a source of the port. It is the base of every mode and the file of
+ * the mode overrides it, so a value written there is inert as soon as the
+ * file of the mode declares the same key: a developer who edits the generic
+ * file expects the server to move and it does not. The entry points of the
+ * frontend say so, and say which file the value belongs in.
  */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -106,20 +113,45 @@ export function readEnvFileValue(params: { file: string; key: string }): string 
 }
 
 /**
- * The env files of the frontend, in the order Vite reads them: the generic
- * one, its local variant, the one of the mode and its local variant. The
- * last one that declares a key is the one a reader sees, so that is the
- * order the source of a port is looked up in.
+ * The env files of the frontend that carry the configuration of the mode:
+ * the local variant, the file of the mode and its local variant, in the
+ * order Vite reads them. The last one that declares a key is the one a
+ * reader sees, so that is the order the source of a port is looked up in.
+ *
+ * The generic file is not in the list: it is the base of every mode and the
+ * file of the mode overrides it, so it never decides the port.
  */
 export function frontEnvFiles(params: { dir: string; mode: string }): string[] {
   const { dir, mode } = params;
 
   return [
-    join(dir, '.env'),
     join(dir, '.env.local'),
     join(dir, `.env.${mode}`),
     join(dir, `.env.${mode}.local`),
   ];
+}
+
+/**
+ * The generic env file of the frontend: the base of every mode. The port of
+ * the frontend does not come from it, so the entry points of the frontend
+ * report the value it declares and the file that value belongs in.
+ */
+export function frontGenericEnvFile(params: { dir: string }): string {
+  return join(params.dir, '.env');
+}
+
+/**
+ * The port declared by the env files of the frontend, in the order they are
+ * read: the last declaration wins, because that is the one a reader sees.
+ */
+export function frontPortEnv(params: { dir: string; mode: string }): PortEnv {
+  const env: PortEnv = {};
+
+  for (const declaration of collectDeclarations({ files: frontEnvFiles(params), key: 'FRONT_PORT' })) {
+    env.FRONT_PORT = declaration.value;
+  }
+
+  return env;
 }
 
 /**
@@ -162,38 +194,54 @@ export interface FrontPortOrigin {
   file?: string;
   value?: string;
   shadowed?: ShadowedPortDeclaration[];
+  ignored?: ShadowedPortDeclaration[];
 }
 
-export function resolveFrontPortOrigin(params: {
-  shell: PortEnv;
-  files?: string[];
-}): FrontPortOrigin {
-  const { shell, files = [] } = params;
-
-  // The env files of the frontend are read in the order Vite reads them, so
-  // the last declaration is the one a reader sees. The earlier ones are
-  // declared but shadowed: a developer who edited one of them expects the
-  // port to move, and it does not.
+/**
+ * The declarations of a key in a list of env files, in the order of the
+ * list: the last one is the declaration a reader sees.
+ */
+function collectDeclarations(params: { files: string[]; key: string }): ShadowedPortDeclaration[] {
   const declarations: ShadowedPortDeclaration[] = [];
 
-  for (const file of files) {
-    const value = readEnvFileValue({ file, key: 'FRONT_PORT' });
+  for (const file of params.files) {
+    const value = readEnvFileValue({ file, key: params.key });
 
     if (value !== undefined && value.trim() !== '') {
       declarations.push({ file, value: value.trim() });
     }
   }
 
+  return declarations;
+}
+
+export function resolveFrontPortOrigin(params: {
+  shell: PortEnv;
+  files?: string[];
+  ignoredFiles?: string[];
+}): FrontPortOrigin {
+  const { shell, files = [], ignoredFiles = [] } = params;
+
+  // The env files of the frontend are read in the order Vite reads them, so
+  // the last declaration is the one a reader sees. The earlier ones are
+  // declared but shadowed: a developer who edited one of them expects the
+  // port to move, and it does not.
+  const declarations = collectDeclarations({ files, key: 'FRONT_PORT' });
+
+  // The files that no mode reads: a value written there never decides the
+  // port, and the developer who wrote it expects it to.
+  const ignored = collectDeclarations({ files: ignoredFiles, key: 'FRONT_PORT' });
+
   const shellValue = shell.FRONT_PORT;
 
   if (shellValue !== undefined && shellValue.trim() !== '') {
-    return { source: 'shell', value: shellValue.trim(), shadowed: declarations };
+    return { source: 'shell', value: shellValue.trim(), shadowed: declarations, ignored };
   }
 
   const winner = declarations[declarations.length - 1];
 
   if (!winner) {
-    return { source: 'default', shadowed: [] };
+    return { source: 'default', shadowed: [], ignored };
   }
 
   return {
@@ -201,6 +249,7 @@ export function resolveFrontPortOrigin(params: {
     file: winner.file,
     value: winner.value,
     shadowed: declarations.slice(0, -1),
+    ignored,
   };
 }
 
@@ -222,8 +271,8 @@ export function backendEnvFiles(params: { dir: string; appEnv?: string }): strin
 }
 
 /**
- * The port of the frontend: the shell, then the env file of the frontend,
- * then the default of the tool.
+ * The port of the frontend: the shell, then the env file of the mode of the
+ * frontend, then the default of the tool.
  */
 export function resolveFrontPort(params: { shell: PortEnv; file: PortEnv }): number {
   const { shell, file } = params;
@@ -262,7 +311,9 @@ export function resolveBackPort(params: { shell: PortEnv; backendDir?: string; a
 }
 
 /**
- * The ports of both servers, with the shell in front of the env files.
+ * The ports of both servers, with the shell in front of the env files. The
+ * `file` of the frontend carries the port declared by the env files of the
+ * mode, which is the only place the port of the frontend comes from.
  */
 export function resolveDevPorts(params: {
   shell?: PortEnv;

@@ -21,6 +21,7 @@
 import {
   assertPortAvailable,
   describeIonicPort,
+  formatIgnoredWarning,
   formatPortReport,
   formatShadowWarning,
   formatTemplateWarning,
@@ -56,11 +57,23 @@ export default async function serveBefore(input, params = {}) {
     return;
   }
 
-  const { port, origin, templates, shadowed } = describeIonicPort(params);
+  const { port, origin, templates, shadowed, ignored, mode, modeFile, modeFileDisplay } =
+    describeIonicPort(params);
 
   await assertPortAvailable({ port });
 
   console.log(formatPortReport({ port, origin }));
+
+  for (const entry of ignored) {
+    console.warn(
+      formatIgnoredWarning({
+        ignored: entry,
+        origin,
+        mode,
+        modeFile: modeFileDisplay ?? modeFile,
+      }),
+    );
+  }
 
   for (const entry of shadowed) {
     console.warn(formatShadowWarning({ shadowed: entry, origin }));

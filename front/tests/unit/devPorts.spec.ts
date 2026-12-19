@@ -52,12 +52,13 @@ beforeAll(async () => {
 }, 60000);
 
 /** Builds the configuration of the Vite development server. */
-async function loadConfig(): Promise<UserConfig> {
-  const env: UserConfigEnv = {
+async function loadConfig(params: { frontDir?: string } = {}): Promise<UserConfig> {
+  const env: UserConfigEnv & { frontDir?: string } = {
     command: 'serve',
     mode: 'development',
     isSsrBuild: false,
     isPreview: false,
+    ...(params.frontDir ? { frontDir: params.frontDir } : {}),
   };
 
   return (await config(env)) as UserConfig;
@@ -66,6 +67,15 @@ async function loadConfig(): Promise<UserConfig> {
 /** A directory with the env files of a backend. */
 function backendWithEnvFile(params: { name: string; content: string }): string {
   const dir = mkdtempSync(join(tmpdir(), 'dev-ports-'));
+
+  writeFileSync(join(dir, params.name), params.content);
+
+  return dir;
+}
+
+/** A directory with the env files of the frontend. */
+function frontWithEnvFile(params: { name: string; content: string }): string {
+  const dir = mkdtempSync(join(tmpdir(), 'dev-ports-front-'));
 
   writeFileSync(join(dir, params.name), params.content);
 
@@ -210,22 +220,38 @@ describe('the Vite development server', () => {
     expect(config.server?.strictPort).toBe(true);
   });
 
-  it('listens on the front port of the env file when the shell says nothing', async () => {
-    fileEnv.current = { FRONT_PORT: '8300' };
+  it('listens on the front port of the env file of the mode when the shell says nothing', async () => {
+    const dir = frontWithEnvFile({ name: '.env.development', content: 'FRONT_PORT=8300\n' });
 
-    const config = await loadConfig();
+    const config = await loadConfig({ frontDir: dir });
 
     expect(config.server?.port).toBe(8300);
     expect(config.server?.strictPort).toBe(true);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('ignores the generic env file of the frontend, because no mode reads it', async () => {
+    const dir = frontWithEnvFile({ name: '.env', content: 'FRONT_PORT=8300\n' });
+
+    const config = await loadConfig({ frontDir: dir });
+
+    expect(config.server?.port).toBe(DEFAULT_FRONT_PORT);
+    expect(config.server?.strictPort).toBe(true);
+
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('lets the shell win over the front port of the env file', async () => {
     vi.stubEnv('FRONT_PORT', '8201');
-    fileEnv.current = { FRONT_PORT: '8300' };
 
-    const config = await loadConfig();
+    const dir = frontWithEnvFile({ name: '.env.development', content: 'FRONT_PORT=8300\n' });
+
+    const config = await loadConfig({ frontDir: dir });
 
     expect(config.server?.port).toBe(8201);
+
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('proxies the API to the resolved back port of the same run', async () => {

@@ -7,17 +7,19 @@
 # keeps a server alive is stopped with it, so the port really becomes free.
 #
 # The ports are the ones the servers were started with: the shell first, then
-# the env file of the project (the frontend one for the Vite server, the
-# backend one for `artisan serve`), then the default of the tool.
+# the env file of the mode (the frontend one for the Vite server, the backend
+# one for `artisan serve`), then the default of the tool.
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 DEFAULT_FRONT_PORT=5173
 DEFAULT_BACK_PORT=8000
 
-# The env files of the project, in the order Vite reads them: the file of the
-# mode wins over the generic one.
-FRONT_ENV_FILES="${FRONT_ENV_FILES:-$PROJECT_ROOT/front/.env.development.local $PROJECT_ROOT/front/.env.development $PROJECT_ROOT/front/.env.local $PROJECT_ROOT/front/.env}"
+# The env files of the frontend, in the order Vite reads them: the local
+# variant of the mode wins, then the local variant, then the file of the
+# mode. The generic file is not in the list: the port of the frontend does
+# not come from it.
+FRONT_ENV_FILES="${FRONT_ENV_FILES:-$PROJECT_ROOT/front/.env.development.local $PROJECT_ROOT/front/.env.local $PROJECT_ROOT/front/.env.development}"
 
 # The env file of the backend. Laravel reads `back/.env`, unless the
 # environment names another mode and that file exists.

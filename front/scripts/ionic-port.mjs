@@ -7,19 +7,19 @@
  * a port that the backend of this project does not know about.
  *
  * The port is resolved with the same rules as the Vite configuration - the
- * shell, then the env file of the frontend, then the default of Vite - so
- * every entry point of the frontend agrees on the port.
+ * shell, then the env file of the mode of the frontend, then the default of
+ * Vite - so every entry point of the frontend agrees on the port.
  */
 /* global process */
 import { createServer } from 'node:net';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { loadEnv } from 'vite';
-
 import {
   frontEnvFiles,
   frontEnvTemplates,
+  frontGenericEnvFile,
+  frontPortEnv,
   readEnvFileValue,
   resolveFrontPort,
   resolveFrontPortOrigin,
@@ -28,12 +28,12 @@ import {
 export const FRONT_DIR = fileURLToPath(new URL('..', import.meta.url));
 
 /**
- * The port of the frontend: the shell, then the env file of the frontend,
- * then the default of Vite.
+ * The port of the frontend: the shell, then the env file of the mode of the
+ * frontend, then the default of Vite.
  */
 export function resolveIonicPort(params = {}) {
   const { shell = process.env, dir = FRONT_DIR, mode = 'development' } = params;
-  const file = loadEnv(mode, dir, '');
+  const file = frontPortEnv({ dir, mode });
 
   return resolveFrontPort({ shell, file });
 }
@@ -71,14 +71,15 @@ function displayPath(params) {
 export function describeIonicPort(params = {}) {
   const { shell = process.env, dir = FRONT_DIR, mode = 'development' } = params;
 
-  const file = loadEnv(mode, dir, '');
+  const file = frontPortEnv({ dir, mode });
   const port = resolveFrontPort({ shell, file });
 
   const files = frontEnvFiles({ dir, mode });
-  const origin = resolveFrontPortOrigin({ shell, files });
+  const ignoredFiles = [frontGenericEnvFile({ dir })];
+  const origin = resolveFrontPortOrigin({ shell, files, ignoredFiles });
   // When the shell carries the port, the file the shell overrides is still
   // the file a developer has to edit to keep that port.
-  const fileOrigin = resolveFrontPortOrigin({ shell: {}, files });
+  const fileOrigin = resolveFrontPortOrigin({ shell: {}, files, ignoredFiles });
   const originFile = origin.source === 'shell' ? fileOrigin.file : origin.file;
 
   const templates = frontEnvTemplates({ dir })
@@ -112,6 +113,19 @@ export function describeIonicPort(params = {}) {
         ...entry,
         display: displayPath({ file: entry.file }),
       })),
+    // The generic file is read by no mode: a port written there never
+    // decides anything, and the developer who wrote it expects it to.
+    // A value that agrees with the port in use is not a conflict: the
+    // files simply say the same thing, and there is nothing to warn about.
+    ignored: (origin.ignored ?? [])
+      .filter((entry) => entry.value !== String(port))
+      .map((entry) => ({
+        ...entry,
+        display: displayPath({ file: entry.file }),
+      })),
+    mode,
+    modeFile: join(dir, `.env.${mode}`),
+    modeFileDisplay: displayPath({ file: join(dir, `.env.${mode}`) }),
   };
 }
 
@@ -208,6 +222,43 @@ export function formatShadowWarning(params = {}) {
   }
 
   return `${file} declares FRONT_PORT=${shadowed.value}, but ${winner}. ${advice}`;
+}
+
+/**
+ * The warning about an env file that no mode reads.
+ *
+ * The generic file (`.env`, without the name of a mode) is the base of every
+ * mode, and the file of the mode overrides it. A port written there is
+ * therefore inert: the server starts on another port, and the file that was
+ * edited looks like a working configuration. The entry points of the
+ * frontend say that the port does not come from that file, and which file it
+ * belongs in.
+ */
+export function formatIgnoredWarning(params = {}) {
+  const { ignored, origin, mode = 'development', modeFile } = params;
+  const file = ignored.display ?? ignored.file;
+  const target = modeFile ?? `the env file of the ${mode} mode`;
+
+  let source;
+  let advice;
+
+  if (origin?.source === 'file') {
+    const winnerFile = origin.display ?? origin.file;
+
+    source = `the port in use comes from ${winnerFile}`;
+    advice = `Move FRONT_PORT to ${winnerFile}, or delete ${file}.`;
+  } else if (origin?.source === 'shell') {
+    source = `the shell overrides it with FRONT_PORT=${origin.value}`;
+    advice = `Write FRONT_PORT=${origin.value} in ${target} to keep that port without the shell.`;
+  } else {
+    source = `no env file of the ${mode} mode declares FRONT_PORT`;
+    advice = `Write FRONT_PORT=${ignored.value} in ${target}.`;
+  }
+
+  return (
+    `${file} declares FRONT_PORT=${ignored.value}, but the port of the frontend does not come ` +
+    `from that file: ${source}. ${advice}`
+  );
 }
 
 /**

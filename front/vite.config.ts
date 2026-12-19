@@ -4,10 +4,19 @@ import legacy from '@vitejs/plugin-legacy';
 import vue from '@vitejs/plugin-vue';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
-import { resolveDevPorts } from './config/devPorts';
+import type { UserConfigEnv } from 'vite';
+import { frontPortEnv, resolveDevPorts } from './config/devPorts';
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode, command }) => {
+export default defineConfig((env) => {
+  const { mode, command } = env;
+
+  // The directory of the env files of the frontend. It is the package
+  // itself; the tests point it at a scratch directory, so they never read
+  // the env files of the machine that runs them.
+  const frontDir =
+    (env as UserConfigEnv & { frontDir?: string }).frontDir ?? path.resolve(__dirname);
+
   // Vite only exposes the variables of the env files that carry the VITE_
   // prefix, so the ports are read explicitly. The env files of the project
   // are the default and the shell overrides them for a single run.
@@ -18,7 +27,10 @@ export default defineConfig(({ mode, command }) => {
   const fileEnv = loadEnv(mode, path.resolve(__dirname), '');
   const devPorts = resolveDevPorts({
     shell: process.env,
-    file: fileEnv,
+    // The port of the frontend comes from the env files of the mode. The
+    // generic file is the base of every mode and the file of the mode
+    // overrides it, so it never decides the port.
+    file: frontPortEnv({ dir: frontDir, mode }),
     // The port of the backend lives in the env file of the backend, because
     // that is the file `artisan serve` reads.
     backendDir: path.resolve(__dirname, '../back'),

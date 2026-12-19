@@ -20,6 +20,7 @@ import { pathToFileURL } from 'node:url';
 import {
   assertPortAvailable,
   describeIonicPort,
+  formatIgnoredWarning,
   formatPortReport,
   formatShadowWarning,
   formatTemplateWarning,
@@ -39,12 +40,24 @@ export function buildServeArgs(params) {
 }
 
 async function main() {
-  const { port, origin, templates, shadowed } = describeIonicPort();
+  const { port, origin, templates, shadowed, ignored, mode, modeFile, modeFileDisplay } =
+    describeIonicPort();
   const args = buildServeArgs({ port, extra: process.argv.slice(2) });
 
   await assertPortAvailable({ port });
 
   console.log(`ionic-serve: ${formatPortReport({ port, origin })}`);
+
+  for (const entry of ignored) {
+    console.warn(
+      `ionic-serve: ${formatIgnoredWarning({
+        ignored: entry,
+        origin,
+        mode,
+        modeFile: modeFileDisplay ?? modeFile,
+      })}`,
+    );
+  }
 
   for (const entry of shadowed) {
     console.warn(`ionic-serve: ${formatShadowWarning({ shadowed: entry, origin })}`);

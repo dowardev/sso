@@ -184,11 +184,12 @@ read first:
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 ```
 
-2. The env file of the project, which is the default of the project. The
+2. The env file of the mode, which is the default of the project. The
    setup script writes the port there, so the value survives every run:
    `FRONT_PORT` in `front/.env.development` (read by the Vite configuration)
    and `SERVER_PORT` in `back/.env` (the variable `artisan serve` reads
-   itself).
+   itself). The frontend reads the file of the mode; the backend still reads
+   `back/.env`, because that is the file Laravel loads today.
 3. The default of the tool, **5173** for the frontend and **8000** for the
    backend, when neither the shell nor the env file names a port.
 
@@ -207,10 +208,16 @@ ionic-serve: the frontend port is 5173 (from front/.env.development)
 When a template declares a port that is not the one in use, the same entry
 point warns about it and names the file the frontend reads.
 
-The frontend reads more than one env file, and the most specific one wins:
-`front/.env` is the base and `front/.env.development` overrides it in
-development mode. A `FRONT_PORT` written only in `front/.env` therefore has
-no effect while `front/.env.development` declares the port too.
+The frontend reads the env file of the mode: `front/.env.development` in
+development mode, plus the local overrides `front/.env.local` and
+`front/.env.development.local`. The generic file `front/.env` is the base of
+every mode and is not a source of the port: a `FRONT_PORT` written there does
+not decide anything, and the entry points say so and name the file the value
+belongs in:
+
+```text
+ionic-serve: front/.env declares FRONT_PORT=5174, but the port of the frontend does not come from that file: the port in use comes from front/.env.development. Move FRONT_PORT to front/.env.development, or delete front/.env.
+```
 
 When an env file declares the port and another one wins over it, the entry
 points say it and name the file to edit, so the file that was edited is
