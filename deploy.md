@@ -747,6 +747,9 @@ already holds the port:
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 ```
 
+`fish` does not read the `VAR=value command` form, so there the same run is
+`env FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev`.
+
 The env file the frontend reads is `front/.env.development` in development
 mode and `front/.env.production` in production mode. The `.env*.example`
 files next to them are templates, and no server reads them: a port changed

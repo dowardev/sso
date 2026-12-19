@@ -24,6 +24,9 @@ pnpm run dev:back  # php artisan serve --port=8000
 # the shell overrides it for a single run.
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 
+# fish does not read the VAR=value command form:
+env FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
+
 # Stop the local dev servers
 pnpm run dev:stop
 
@@ -103,6 +106,12 @@ cd front && pnpm run lint
 - Frontend dev server runs on **port 5173** (the Vite default); both ports are overridable with
   `FRONT_PORT` and `BACK_PORT`. The Vite server uses `strictPort`, so a run
   whose port is taken fails instead of listening somewhere else
+- The backend port is resolved by `artisan serve` itself: `--port` first (what
+  `pnpm run dev:back` passes from `BACK_PORT`), then `SERVER_PORT` **in the
+  environment of the process** (an exported variable; a shell variable that is
+  not exported never reaches the child process), then the env file that
+  applies (`back/.env`; `back/.env.development` only when `APP_ENV` comes
+  from the environment or `--env` is used), and finally the default 8000
 - The frontend is started by the Ionic CLI, which always passes its own
   `--port` to Vite (8100 by default). The `serve:before` hook of
   `front/ionic.config.json` (`front/scripts/ionic-serve-before.js`) gives the

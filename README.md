@@ -184,6 +184,9 @@ read first:
 FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 ```
 
+`fish` does not read the `VAR=value command` form, so there the same run is
+`env FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev`.
+
 2. The env file of the mode, which is the default of the project. The
    setup script writes the port there, so the value survives every run:
    `FRONT_PORT` in `front/.env.development` (read by the Vite configuration)
@@ -192,6 +195,32 @@ FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
    `back/.env`, because that is the file Laravel loads today.
 3. The default of the tool, **5173** for the frontend and **8000** for the
    backend, when neither the shell nor the env file names a port.
+
+The backend resolves its port in four steps, and the first one needs no
+explanation:
+
+1. `--port`, when the command carries it. `pnpm run dev:back` passes
+   `--port=$BACK_PORT` to `artisan serve`, so the supported entry point does
+   not depend on how the shell exports a variable:
+
+```bash
+BACK_PORT=4000 pnpm run dev:back
+```
+
+2. `SERVER_PORT` in the environment of the process. Laravel takes it as the
+   default of the option (`Env::get('SERVER_PORT')` in `ServeCommand`), so an
+   exported `SERVER_PORT=4000` moves the server. A variable that is not
+   exported is invisible to the child process: `SERVER_PORT=4000` on its own
+   in bash or zsh, and `set SERVER_PORT 4000` in fish, leave the application
+   reading its env file and listening on 8000. To reach the process, export
+   the variable (`export SERVER_PORT=4000`, or `set -x SERVER_PORT 4000` in
+   fish) or name the port in the command (`php artisan serve --port=4000`).
+3. The env file that applies. Today that is `back/.env`, and the file of the
+   mode (`back/.env.development`) is only read when the mode comes from the
+   environment (`APP_ENV=development`) or from the flag
+   (`--env=development`). Laravel checks the mode BEFORE it loads any env
+   file, so an `APP_ENV` written inside `back/.env` does not switch it.
+4. The default of the tool, **8000**.
 
 The env file that the frontend reads is `front/.env.development` in
 development mode, and `front/.env.production` in production mode. The
