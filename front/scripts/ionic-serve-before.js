@@ -21,10 +21,12 @@
 import {
   assertPortAvailable,
   describeIonicPort,
+  explicitPortFromArgv,
   formatIgnoredWarning,
   formatPortReport,
   formatShadowWarning,
   formatTemplateWarning,
+  portArgumentValue,
   resolveIonicPort,
 } from './ionic-port.mjs';
 
@@ -32,9 +34,7 @@ import {
  * Whether the port was given in the command line.
  */
 export function hasExplicitPort(argv = []) {
-  return argv.some(
-    (arg) => arg === '-p' || arg === '--port' || arg.startsWith('--port=') || arg.startsWith('-p='),
-  );
+  return portArgumentValue(argv) !== undefined;
 }
 
 /**
@@ -53,7 +53,14 @@ export default async function serveBefore(input, params = {}) {
 
   const argv = params.argv ?? process.argv;
 
-  if (hasExplicitPort(argv)) {
+  // A port in the command line is the strongest source: the developer asked
+  // for that port in that run, so the env files of the frontend decide
+  // nothing. The hook only reports the port that is in use.
+  const explicit = explicitPortFromArgv(argv);
+
+  if (explicit !== undefined) {
+    console.log(formatPortReport({ port: explicit, origin: { source: 'command' } }));
+
     return;
   }
 

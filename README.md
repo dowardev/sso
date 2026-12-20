@@ -176,7 +176,23 @@ on the same port, and not on the default of the CLI.
 Each port has its own place to live, and the value that wins is the one
 read first:
 
-1. The shell, for a single run. `FRONT_PORT` and `BACK_PORT` override
+1. The command line, when it names a port. A port given to the CLI is what
+   the developer asked for in that run, so nothing else decides anything:
+
+```bash
+ionic serve --port=5175        # a direct run of the CLI
+pnpm run dev -- --port=5175    # the run of the project
+```
+
+   The env files and the shell only decide the port when the command does
+   not name one. With an explicit port the run reports where the port came
+   from:
+
+```text
+ionic-serve: the frontend port is 5175 (from the command line)
+```
+
+2. The shell, for a single run. `FRONT_PORT` and `BACK_PORT` override
    everything else, which is what a developer needs when the port of the
    project is already taken by another project on the same machine:
 
@@ -192,15 +208,16 @@ they show ONE run for a developer whose defaults (5173 and 8000) are already
 taken by another project. The project itself keeps the defaults of the
 tools, and the file of the mode decides them.
 
-2. The env file of the mode, which is the default of the project. The
+3. The env file of the mode, which is the default of the project. The
    setup script writes the port there, so the value survives every run:
    `FRONT_PORT` in `front/.env.development` (read by the Vite configuration)
    and `SERVER_PORT` in `back/.env.development` (read by the backend before
    Laravel loads any env file) when that file exists, and in the generic
    `back/.env` when it does not. Both sides have ONE file per mode, and the
    generic file is the fallback, not the decider.
-3. The default of the tool, **5173** for the frontend and **8000** for the
-   backend, when neither the shell nor the env file names a port.
+4. The default of the tool, **5173** for the frontend and **8000** for the
+   backend, when neither the command line nor the shell nor the env file
+   names a port.
 
 The backend resolves its port in four steps, and the first one needs no
 explanation:
@@ -212,6 +229,11 @@ explanation:
 ```bash
 BACK_PORT=8101 pnpm run dev:back
 ```
+
+   A port in the command line beats every variable and every file: with an
+   explicit `--port` the resolver publishes nothing, so `SERVER_PORT` and the
+   file of the mode do not move the server. The env files of the backend
+   decide the port only when the command runs without one.
 
 2. `SERVER_PORT` in the environment of the process. Laravel takes it as the
    default of the option (`Env::get('SERVER_PORT')` in `ServeCommand`), so an

@@ -111,6 +111,65 @@ class ServerPortResolverTest extends TestCase
         $this->assertFalse(sso_env_port_is_serve_command(['artisan']));
     }
 
+    /**
+     * A port in the command line is the strongest source: the developer asked
+     * for that port in that run. The env files of the backend only decide the
+     * port when the command line does not name one.
+     */
+    public function test_the_files_of_the_backend_decide_nothing_when_the_command_line_names_the_port(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=4000\n");
+        $before = getenv('SERVER_PORT');
+
+        $resolved = sso_apply_env_port([
+            'argv' => ['artisan', 'serve', '--port=5100'],
+            'exported' => null,
+            'file' => $file,
+            'genericFile' => $this->workspace.'/absent-generic',
+        ]);
+
+        $this->assertNull($resolved);
+        $this->assertSame($before, getenv('SERVER_PORT'));
+    }
+
+    public function test_the_port_of_the_file_is_published_when_the_command_line_names_none(): void
+    {
+        $file = $this->writeEnvFile('mode', "SERVER_PORT=4000\n");
+        $previousPort = getenv('SERVER_PORT');
+        $previousEnv = $_ENV['SERVER_PORT'] ?? null;
+        $previousServer = $_SERVER['SERVER_PORT'] ?? null;
+
+        try {
+            $resolved = sso_apply_env_port([
+                'argv' => ['artisan', 'serve'],
+                'exported' => null,
+                'file' => $file,
+                'genericFile' => $this->workspace.'/absent-generic',
+            ]);
+
+            $this->assertSame('4000', $resolved['port']);
+            $this->assertSame('4000', getenv('SERVER_PORT'));
+        } finally {
+            if (is_string($previousPort)) {
+                putenv('SERVER_PORT='.$previousPort);
+            } else {
+                putenv('SERVER_PORT');
+            }
+
+            if ($previousEnv === null) {
+                unset($_ENV['SERVER_PORT']);
+            } else {
+                $_ENV['SERVER_PORT'] = $previousEnv;
+            }
+
+            if ($previousServer === null) {
+                unset($_SERVER['SERVER_PORT']);
+            } else {
+                $_SERVER['SERVER_PORT'] = $previousServer;
+            }
+        }
+    }
+
     public function test_the_mode_is_production_only_when_app_env_is_production(): void
     {
         $this->assertSame('production', sso_env_port_mode('production'));

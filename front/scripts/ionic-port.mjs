@@ -39,6 +39,54 @@ export function resolveIonicPort(params = {}) {
 }
 
 /**
+ * The value of the port that the command line names, when it names one.
+ *
+ * Both forms are read: `--port=5175` and `--port 5175`, with the short flag
+ * as well (`-p`). The value comes back as it was written, so the caller
+ * decides what to do with a value that is not a port.
+ */
+export function portArgumentValue(argv = []) {
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index];
+
+    if (argument === '--port' || argument === '-p') {
+      return argv[index + 1] ?? '';
+    }
+
+    if (argument.startsWith('--port=') || argument.startsWith('-p=')) {
+      return argument.slice(argument.indexOf('=') + 1);
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * The port that the command line names.
+ *
+ * A port in the command line is the strongest source: the developer asked
+ * for that port in that run. The env files of the frontend only decide the
+ * port when the command line does not name one.
+ */
+export function explicitPortFromArgv(argv = []) {
+  const value = portArgumentValue(argv);
+
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const port = Number(String(value).trim());
+
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(
+      `the port "${value}" of the command line is not a valid port: use a number between 1 and 65535.`,
+    );
+  }
+
+  return port;
+}
+
+/**
  * The path of a file as the developer knows it: relative to the frontend of
  * the repository, so the line names the file the developer has to edit.
  *
@@ -135,6 +183,10 @@ export function describeIonicPort(params = {}) {
  */
 export function formatPortOrigin(params = {}) {
   const { origin = { source: 'default' } } = params;
+
+  if (origin.source === 'command') {
+    return 'the command line';
+  }
 
   if (origin.source === 'shell') {
     return 'the shell (FRONT_PORT)';

@@ -120,6 +120,13 @@ cd front && pnpm run lint
   so the proxy and the server choose the same file. `php artisan serve` prints
   the port it took and the file it came from, when the port came from the
   environment or from a file
+- A port given to the CLI is the strongest source, on both sides: the
+  developer asked for that port in that run, so the env files and the shell
+  decide nothing. With an explicit `--port` the backend resolver publishes
+  nothing (`php artisan serve --port=5175`), and the frontend wrapper does
+  not add its own `--port` next to the one of the command line
+  (`ionic serve --port=5175`, `pnpm run dev -- --port=5175`): the Ionic CLI
+  ignores the port when the flag appears twice and falls back to 8100
 - The frontend is started by the Ionic CLI, which always passes its own
   `--port` to Vite (8100 by default). The `serve:before` hook of
   `front/ionic.config.json` (`front/scripts/ionic-serve-before.js`) gives the

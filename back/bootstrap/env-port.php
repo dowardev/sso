@@ -336,19 +336,31 @@ if (! function_exists('sso_apply_env_port')) {
      * Only the console does it, and only for `artisan serve`: in the web the
      * port comes from the web server, and no other command reads it.
      *
+     * A port in the command line is the strongest source: the developer asked
+     * for that port in that run, so the env files of the backend decide
+     * nothing and nothing is published. The option of artisan carries the
+     * value, and Laravel reads it before the environment.
+     *
+     * @param  array{exported?: ?string, mode?: string, file?: string, genericFile?: string, argv?: array<int, string>}  $options
      * @return array{port: ?string, origin: string}|null
      */
-    function sso_apply_env_port(): ?array
+    function sso_apply_env_port(array $options = []): ?array
     {
         if (PHP_SAPI !== 'cli') {
             return null;
         }
 
-        if (! sso_env_port_is_serve_command($_SERVER['argv'] ?? [])) {
+        $argv = $options['argv'] ?? ($_SERVER['argv'] ?? []);
+
+        if (! sso_env_port_is_serve_command($argv)) {
             return null;
         }
 
-        $resolved = sso_resolve_env_port(['argv' => $_SERVER['argv'] ?? []]);
+        if (sso_env_port_has_explicit_option($argv)) {
+            return null;
+        }
+
+        $resolved = sso_resolve_env_port(array_merge(['argv' => $argv], $options));
 
         if ($resolved['port'] === null) {
             return null;

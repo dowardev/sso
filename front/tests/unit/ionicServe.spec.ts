@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { explicitPortFromArgv } from '../../scripts/ionic-port.mjs';
 import { buildServeArgs, resolveIonicPort } from '../../scripts/ionic-serve.mjs';
 
 /**
@@ -108,5 +109,42 @@ describe('the Ionic development server', () => {
       '--host',
       '0.0.0.0',
     ]);
+  });
+
+  /**
+   * A port in the command line is the strongest source: the developer asked
+   * for that port in that run. The env files of the frontend only decide the
+   * port when the command line does not name one.
+   */
+  it('does not add its own port when the command line names one', () => {
+    expect(buildServeArgs({ port: 5301, extra: ['--port=5175'] })).toEqual([
+      'serve',
+      '--port=5175',
+    ]);
+    expect(buildServeArgs({ port: 5301, extra: ['--port', '5175'] })).toEqual([
+      'serve',
+      '--port',
+      '5175',
+    ]);
+    expect(buildServeArgs({ port: 5301, extra: ['-p=5175'] })).toEqual(['serve', '-p=5175']);
+  });
+
+  it('reads the port that the command line names', () => {
+    expect(explicitPortFromArgv(['serve', '--port=5175'])).toBe(5175);
+    expect(explicitPortFromArgv(['serve', '--port', '5175'])).toBe(5175);
+    expect(explicitPortFromArgv(['serve', '-p', '5175'])).toBe(5175);
+    expect(explicitPortFromArgv(['serve', '-p=5175'])).toBe(5175);
+  });
+
+  it('finds no port when the command line names none', () => {
+    expect(explicitPortFromArgv(['serve'])).toBeUndefined();
+    expect(explicitPortFromArgv(['serve', '--host', '0.0.0.0'])).toBeUndefined();
+    expect(explicitPortFromArgv(['serve', '--portless'])).toBeUndefined();
+  });
+
+  it('refuses a port of the command line that is not a valid one', () => {
+    expect(() => explicitPortFromArgv(['serve', '--port=abc'])).toThrow(/port/);
+    expect(() => explicitPortFromArgv(['serve', '--port=70000'])).toThrow(/port/);
+    expect(() => explicitPortFromArgv(['serve', '--port'])).toThrow(/port/);
   });
 });

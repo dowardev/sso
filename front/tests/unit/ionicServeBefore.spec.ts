@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createServer } from 'node:net';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import serveBefore, {
   hasExplicitPort,
@@ -71,6 +71,26 @@ describe('the serve:before hook of the Ionic CLI', () => {
     });
 
     expect(serve.port).toBe(3000);
+  });
+
+  it('reports the port that the command line names', async () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, 'log').mockImplementation((message?: unknown) => {
+      lines.push(String(message));
+    });
+    const serve = { port: 3000 };
+
+    try {
+      await serveBefore({ serve }, {
+        argv: ['ionic', 'serve', '--port=5175'],
+        shell: { FRONT_PORT: '5301' },
+      });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(serve.port).toBe(3000);
+    expect(lines.join('\n')).toContain('the frontend port is 5175 (from the command line)');
   });
 
   it('reads the command line of the CLI when the input does not carry it', async () => {
