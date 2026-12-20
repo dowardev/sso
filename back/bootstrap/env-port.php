@@ -4,8 +4,13 @@
  * Resolution of the port of the backend (SERVER_PORT).
  *
  * The backend has two profiles: development (`back/.env.development`) and
- * production (`back/.env.production`). The mode is `production` only when
+ * production (`back/.env.production`). The profile is `production` when the
+ * command line names the production file (`--env=production`) or when
  * `APP_ENV=production` is exported; in every other case it is `development`.
+ *
+ * The profile is read from the environment of the PROCESS only: an `APP_ENV`
+ * declared inside an env file never selects it. The frontend applies the
+ * same rule, so the proxy and the backend choose the same file.
  *
  * The precedence, from the strongest to the weakest:
  *
@@ -46,15 +51,94 @@ if (! function_exists('sso_env_port_value')) {
     }
 }
 
+if (! function_exists('sso_env_port_env_option')) {
+    /**
+     * The `--env` option of artisan: the env file Laravel loads. Both forms
+     * are read: `--env=production` and `--env production`.
+     *
+     * @param  array<int, string>  $argv
+     */
+    function sso_env_port_env_option(array $argv): ?string
+    {
+        foreach ($argv as $index => $argument) {
+            if ($argument === '--env') {
+                $value = $argv[$index + 1] ?? null;
+
+                return is_string($value) && $value !== '' ? $value : null;
+            }
+
+            if (str_starts_with($argument, '--env=')) {
+                $value = substr($argument, strlen('--env='));
+
+                return $value !== '' ? $value : null;
+            }
+        }
+
+        return null;
+    }
+}
+
+if (! function_exists('sso_env_port_process_app_env')) {
+    /**
+     * The `APP_ENV` of the environment of the PROCESS.
+     *
+     * Only the process environment selects the profile. An `APP_ENV`
+     * declared inside an env file never does: this file runs before Laravel
+     * loads any env file. The frontend reads the profile with the same rule.
+     */
+    function sso_env_port_process_app_env(): ?string
+    {
+        $value = getenv('APP_ENV');
+
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        return trim($value);
+    }
+}
+
 if (! function_exists('sso_env_port_mode')) {
     /**
-     * The mode of the backend: `production` only when APP_ENV=production is exported.
+     * The profile of the backend: `production` or `development`.
+     *
+     * The profile is `production` when the command line names the production
+     * file (`--env=production`) or when the process environment exports
+     * `APP_ENV=production`. Every other case is the development profile.
+     *
+     * @param  array<int, string>  $argv
      */
-    function sso_env_port_mode(?string $appEnv = null): string
+    function sso_env_port_mode(?string $appEnv = null, array $argv = []): string
     {
-        $appEnv ??= sso_env_port_value('APP_ENV');
+        $option = sso_env_port_env_option($argv);
+
+        if ($option !== null) {
+            return $option === 'production' ? 'production' : 'development';
+        }
+
+        $appEnv ??= sso_env_port_process_app_env();
 
         return $appEnv === 'production' ? 'production' : 'development';
+    }
+}
+
+if (! function_exists('sso_env_port_mode_file')) {
+    /**
+     * The env file of the mode: the file that decides the port. The `--env`
+     * option names the file Laravel loads, so it decides; without it, the
+     * profile decides.
+     *
+     * @param  array<int, string>  $argv
+     */
+    function sso_env_port_mode_file(array $argv = []): string
+    {
+        $option = sso_env_port_env_option($argv);
+
+        if ($option !== null) {
+            return sso_env_port_file($option);
+        }
+
+        return sso_env_port_file(sso_env_port_mode(null, $argv));
     }
 }
 
@@ -191,7 +275,7 @@ if (! function_exists('sso_resolve_env_port')) {
     /**
      * Resolve the port of the backend and the origin of the value.
      *
-     * @param  array{exported?: ?string, mode?: string, file?: string, genericFile?: string}  $options
+     * @param  array{exported?: ?string, mode?: string, file?: string, genericFile?: string, argv?: array<int, string>}  $options
      * @return array{port: ?string, origin: string}
      */
     function sso_resolve_env_port(array $options = []): array
@@ -204,8 +288,13 @@ if (! function_exists('sso_resolve_env_port')) {
             return ['port' => trim($exported), 'origin' => 'the environment'];
         }
 
-        $mode = $options['mode'] ?? sso_env_port_mode();
-        $file = $options['file'] ?? sso_env_port_file($mode);
+        if (array_key_exists('file', $options)) {
+            $file = $options['file'];
+        } elseif (array_key_exists('mode', $options)) {
+            $file = sso_env_port_file($options['mode']);
+        } else {
+            $file = sso_env_port_mode_file($options['argv'] ?? []);
+        }
 
         $fromFile = sso_env_port_from_file($file);
 
@@ -259,7 +348,7 @@ if (! function_exists('sso_apply_env_port')) {
             return null;
         }
 
-        $resolved = sso_resolve_env_port();
+        $resolved = sso_resolve_env_port(['argv' => $_SERVER['argv'] ?? []]);
 
         if ($resolved['port'] === null) {
             return null;

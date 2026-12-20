@@ -217,16 +217,21 @@ BACK_PORT=4000 pnpm run dev:back
    the variable (`export SERVER_PORT=4000`, or `set -x SERVER_PORT 4000` in
    fish) or name the port in the command (`php artisan serve --port=4000`).
 3. The env file of the mode: `back/.env.development` in development and
-   `back/.env.production` in production. The mode is `production` only when
-   `APP_ENV=production` is exported; in every other case it is
+   `back/.env.production` in production. The mode is `production` when the
+   command names the production file (`php artisan serve --env=production`)
+   or when `APP_ENV=production` is exported; in every other case it is
    `development`. The backend resolves this BEFORE Laravel loads any env
    file (`back/bootstrap/env-port.php`), so the value of the mode file
    survives the generic one, because Laravel does not overwrite a variable
    that is already set. The generic `back/.env` is therefore the fallback:
    it decides only when there is no file of the mode, or when the file of the
    mode does not declare a port. An `APP_ENV` written inside `back/.env`
-   does not change the mode either, because Laravel checks the mode before it
-   loads any env file. A declaration that is not a port (an empty value, a
+   does not change the mode either: the mode comes from the environment of
+   the PROCESS only, and the frontend follows the same rule, so the proxy
+   and the server always choose the same file. When the backend runs with
+   `--env=production`, tell the frontend the same way
+   (`APP_ENV=production pnpm run dev`), or name the port (`BACK_PORT` /
+   `VITE_PROXY_TARGET`). A declaration that is not a port (an empty value, a
    word, a port out of range) decides nothing: the backend ignores it and
    asks the next source, the same way dotenv ignores it.
 4. The default of the tool, **8000**.

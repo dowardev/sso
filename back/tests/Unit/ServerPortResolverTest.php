@@ -116,7 +116,49 @@ class ServerPortResolverTest extends TestCase
         $this->assertSame('production', sso_env_port_mode('production'));
         $this->assertSame('development', sso_env_port_mode('local'));
         $this->assertSame('development', sso_env_port_mode('testing'));
-        $this->assertSame('development', sso_env_port_mode(null));
+
+        $this->withProcessAppEnv(null, function (): void {
+            $this->assertSame('development', sso_env_port_mode(null));
+        });
+    }
+
+    public function test_the_env_option_of_artisan_selects_the_production_profile_and_its_file(): void
+    {
+        $this->assertSame('production', sso_env_port_mode(null, ['artisan', 'serve', '--env=production']));
+        $this->assertSame('production', sso_env_port_mode(null, ['artisan', 'serve', '--env', 'production']));
+        $this->assertSame('development', sso_env_port_mode(null, ['artisan', 'serve', '--env=staging']));
+        $this->assertSame(sso_env_port_file('production'), sso_env_port_mode_file(['artisan', 'serve', '--env=production']));
+        $this->assertSame(sso_env_port_file('development'), sso_env_port_mode_file(['artisan', 'serve']));
+    }
+
+    public function test_the_profile_comes_from_the_process_environment_and_never_from_a_file(): void
+    {
+        $file = $this->writeEnvFile('generic', "APP_ENV=production\nSERVER_PORT=4000\n");
+
+        $this->withProcessAppEnv(null, function () use ($file): void {
+            $this->assertNull(sso_env_port_process_app_env());
+            $this->assertSame('development', sso_env_port_mode());
+            $this->assertSame('4000', sso_resolve_env_port(['file' => $file])['port']);
+        });
+
+        $this->withProcessAppEnv('production', function (): void {
+            $this->assertSame('production', sso_env_port_process_app_env());
+            $this->assertSame('production', sso_env_port_mode());
+        });
+    }
+
+    /** Runs the callback with the given APP_ENV of the process environment. */
+    private function withProcessAppEnv(?string $value, callable $callback): void
+    {
+        $previous = getenv('APP_ENV');
+
+        putenv($value === null ? 'APP_ENV' : 'APP_ENV='.$value);
+
+        try {
+            $callback();
+        } finally {
+            putenv(is_string($previous) ? 'APP_ENV='.$previous : 'APP_ENV');
+        }
     }
 
     public function test_the_file_of_the_mode_is_the_file_of_that_mode(): void

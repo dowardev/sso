@@ -166,6 +166,28 @@ describe('the precedence between the shell and the env file', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('takes the production env file of the backend when the environment names the production profile', () => {
+    const dir = backendWithEnvFile({ name: '.env', content: 'SERVER_PORT=8301\n' });
+
+    writeFileSync(join(dir, '.env.production'), 'SERVER_PORT=8304\n');
+
+    expect(resolveBackPort({ shell: {}, backendDir: dir, appEnv: 'production' })).toBe(8304);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('ignores an APP_ENV declared inside the env file of the backend', () => {
+    const dir = backendWithEnvFile({ name: '.env', content: 'APP_ENV=production\nSERVER_PORT=8301\n' });
+
+    writeFileSync(join(dir, '.env.development'), 'SERVER_PORT=8302\n');
+
+    // The profile comes from the environment of the process only: a file
+    // never selects it, so the proxy and the backend choose the same file.
+    expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(8302);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('takes the env file of the mode of the backend over the generic one', () => {
     const dir = backendWithEnvFile({ name: '.env', content: 'SERVER_PORT=8301\n' });
 

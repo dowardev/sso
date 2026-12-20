@@ -111,10 +111,13 @@ cd front && pnpm run lint
   passes from `BACK_PORT`), then `SERVER_PORT` **in the environment of the
   process** (an exported variable; a shell variable that is not exported never
   reaches the child process), then the env file of the mode
-  (`back/.env.development`; `back/.env.production` only when
-  `APP_ENV=production` is exported), then the generic `back/.env` as the
+  (`back/.env.development`; `back/.env.production` when the command names
+  it (`php artisan serve --env=production`) or when `APP_ENV=production` is
+  exported), then the generic `back/.env` as the
   fallback, and finally the default 8000. A declaration that is not a port
-  decides nothing and the next source is asked. `php artisan serve` prints
+  decides nothing and the next source is asked. The mode comes from the
+  environment of the PROCESS only, and the frontend follows the same rule,
+  so the proxy and the server choose the same file. `php artisan serve` prints
   the port it took and the file it came from, when the port came from the
   environment or from a file
 - The frontend is started by the Ionic CLI, which always passes its own
