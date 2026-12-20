@@ -62,7 +62,7 @@ class OidcDiscoveryTest extends TestCase
     {
         // Endpoint URLs are derived from the current request scheme + host so
         // reverse proxies that terminate TLS or rewrite paths stay correct.
-        // A regression that hardcodes http://localhost:8001 would break every
+        // A regression that hardcodes http://localhost:8000 would break every
         // prod deployment that fronts the SSO.
         $base = rtrim(url('/api'), '/');
 

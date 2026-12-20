@@ -19,8 +19,8 @@ class SsoConfig
      * @param  array<string, mixed>  $roleMappings
      */
     public function __construct(
-        public readonly string $ssoUrl = 'http://localhost:8001/api',
-        public readonly string $jwtIssuer = 'http://localhost:8001',
+        public readonly string $ssoUrl = 'http://localhost:8000/api',
+        public readonly string $jwtIssuer = 'http://localhost:8000',
         public readonly int $jwksCacheTtl = 3600,
         public readonly int $rolesCacheTtl = 300,
         public readonly int $dpopReplayTtl = 120,
@@ -55,8 +55,8 @@ class SsoConfig
         }
 
         return new self(
-            ssoUrl: rtrim(config('sso.sso_url', env('SSO_URL', 'http://localhost:8001/api')), '/'),
-            jwtIssuer: config('sso.jwt_issuer', env('SSO_JWT_ISSUER', 'http://localhost:8001')),
+            ssoUrl: rtrim(config('sso.sso_url', env('SSO_URL', 'http://localhost:8000/api')), '/'),
+            jwtIssuer: config('sso.jwt_issuer', env('SSO_JWT_ISSUER', 'http://localhost:8000')),
             jwksCacheTtl: (int) config('sso.jwks_cache_ttl', 3600),
             rolesCacheTtl: (int) config('sso.roles_cache_ttl', 300),
             dpopReplayTtl: (int) config('sso.dpop_replay_ttl', 120),

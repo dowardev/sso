@@ -1,25 +1,31 @@
 # ============================================================
 # sso — GitHub Actions
-# Traducido desde el .gitlab-ci.yml original
+# Translated from the original .gitlab-ci.yml
 #
-# DESVIACIÓN DOCUMENTADA (guía, sección 0.1): en GitLab los jobs de deploy
-# consumen los artifacts de los jobs `build` del mismo pipeline. En GitHub los
-# artifacts no cruzan entre workflows, así que TODOS los jobs viven en un único
-# workflow y los artifacts viajan con actions/download-artifact.
+# DOCUMENTED DEVIATION (guide, section 0.1): in GitLab the deploy jobs consume
+# the artifacts of the `build` jobs of the same pipeline. In GitHub artifacts
+# do not cross workflows, so ALL jobs live in a single workflow and the
+# artifacts travel with actions/download-artifact.
 #
-# Un solo workflow además preserva la semántica de `rules` de GitLab:
-#   - lint/test/build  → tag de release O merge request  (.pipeline_rules)
-#   - deploy/rollback  → solo tag                         (.tag_rules)
+# A single workflow also preserves the semantics of GitLab's `rules`:
+#   - lint/test/build  → release tag OR merge request  (.pipeline_rules)
+#   - deploy/rollback  → tag only                       (.tag_rules)
 #
-# Mapeo de jobs (nombres idénticos a propósito: son los required checks):
+# Job mapping (identical names on purpose: they are the required checks):
 #   backend_lint, frontend_lint, client_lint, server_lint
 #   backend_test, frontend_test_unit, server_test
 #   backend_assets_build, backend_build, frontend_build, client_build, server_build
 #   backend_deploy, frontend_deploy, rollback_backend, rollback_frontend
+#   publish_npm, publish_composer
 #
-# NOTA: la publicación de @dowardev/sso-client (npm) y de dowardev/sso-server
-# (Packagist, vía git subtree split) NO son jobs de este pipeline en GitLab:
-# son pasos manuales documentados en DEPLOY.md. No se inventan aquí.
+# `shell_lint` is not part of the `main-protection` ruleset yet. It still
+# gates every pull request, because the test jobs depend on it: a red
+# `shell_lint` skips them and the required checks never report.
+#
+# NOTE: the publication of @dowardev/sso-client (npm) and dowardev/sso-server
+# (Packagist, via git subtree split) ARE jobs of this pipeline: `publish_npm`
+# and `publish_composer`. They run only on a stable semver tag (vX.Y.Z); a tag
+# with a prerelease suffix exercises the pipeline without touching any registry.
 # ============================================================
 
 name: CI
@@ -201,6 +207,39 @@ jobs:
         working-directory: packages/sso-server
         run: vendor/bin/pint --test
 
+  # Lint de los scripts de shell del repositorio.
+  #
+  # `scripts/dev-stop.sh` decide que procesos de desarrollo termina: un
+  # error de shell ahi puede matar un proceso ajeno o dejar un servidor
+  # vivo. El CI no corria ningun linter de shell, asi que una regresion de
+  # esa clase solo aparecia en runtime.
+  #
+  # El glob cubre los scripts del primer nivel de `scripts/`.
+  # `scripts/deploy/deploy.sh` esta un nivel mas abajo y arrastra avisos
+  # preexistentes de shellcheck, igual que `setup.sh`: ninguno de los dos
+  # entra hasta que sus avisos se limpien en su propio cambio.
+  #
+  # Los hallazgos dependen de la version de shellcheck: el runner trae una
+  # version propia y el fallback de `apt` puede ser otra. El script esta
+  # limpio con 0.9.0, 0.10.0 y 0.12.0.
+  shell_lint:
+    name: shell_lint
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure shellcheck is available
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y shellcheck
+          fi
+          shellcheck --version
+
+      - name: Lint the shell scripts
+        run: shellcheck --shell=sh scripts/*.sh
+
   # ============================================================
   # STAGE: audit
   # Falla ante cualquier advisory de dependencia. Es un gate
@@ -264,7 +303,7 @@ jobs:
   backend_test:
     name: backend_test
     runs-on: ubuntu-latest
-    needs: [backend_lint, frontend_lint, client_lint, server_lint]
+    needs: [backend_lint, frontend_lint, client_lint, server_lint, shell_lint]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     env:
       DB_CONNECTION: sqlite
@@ -305,7 +344,7 @@ jobs:
   frontend_test_unit:
     name: frontend_test_unit
     runs-on: ubuntu-latest
-    needs: [backend_lint, frontend_lint, client_lint, server_lint]
+    needs: [backend_lint, frontend_lint, client_lint, server_lint, shell_lint]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/checkout@v4
@@ -330,7 +369,7 @@ jobs:
   server_test:
     name: server_test
     runs-on: ubuntu-latest
-    needs: [backend_lint, frontend_lint, client_lint, server_lint]
+    needs: [backend_lint, frontend_lint, client_lint, server_lint, shell_lint]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/checkout@v4
@@ -418,9 +457,9 @@ jobs:
       - name: Start the backend
         working-directory: back
         run: |
-          nohup php artisan serve --port=8001 > /tmp/backend.log 2>&1 &
+          nohup php artisan serve --port=8000 > /tmp/backend.log 2>&1 &
           for attempt in $(seq 1 60); do
-            if curl -sf http://localhost:8001/api/setup/status > /dev/null; then
+            if curl -sf http://localhost:8000/api/setup/status > /dev/null; then
               echo "backend ready"
               exit 0
             fi
@@ -438,11 +477,11 @@ jobs:
           # a cross-origin request and the CORS policy is not involved.
           # The value has to be defined: the app reads it without a guard.
           VITE_API_URL: '/api'
-          VITE_PROXY_TARGET: http://localhost:8001
+          VITE_PROXY_TARGET: http://localhost:8000
         run: |
-          nohup pnpm exec vite --port 8101 --strictPort > /tmp/vite.log 2>&1 &
+          nohup pnpm exec vite --port 5173 --strictPort > /tmp/vite.log 2>&1 &
           for attempt in $(seq 1 60); do
-            if curl -sf http://localhost:8101/ > /dev/null; then
+            if curl -sf http://localhost:5173/ > /dev/null; then
               echo "frontend ready"
               exit 0
             fi
@@ -455,7 +494,7 @@ jobs:
       - name: Run the end-to-end suite
         working-directory: front
         env:
-          CYPRESS_BASE_URL: http://localhost:8101
+          CYPRESS_BASE_URL: http://localhost:5173
         run: pnpm exec cypress run
 
   # ============================================================

@@ -15,10 +15,22 @@ Monorepo with workspaces:
 pnpm run dev
 
 # Run individually
-pnpm run dev:front  # Vite dev server
-pnpm run dev:back  # php artisan serve --port=8001
+pnpm run dev:front  # Ionic CLI dev server (Vite under the hood)
+pnpm run dev:back  # php artisan serve --port=8000
 
-# Build frontend (includes lint + typecheck)
+# Use other ports when the defaults are taken (defaults: 5173 / 8000)
+# The env file of the project carries the default of each port
+# (FRONT_PORT in front/.env.development, SERVER_PORT in back/.env.development) and
+# the shell overrides it for a single run.
+FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
+
+# fish does not read the VAR=value command form:
+env FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
+
+# Stop the local dev servers
+pnpm run dev:stop
+
+# Build frontend (typecheck + Vite build)
 cd front && pnpm run build
 
 # Build sso-client library
@@ -67,7 +79,7 @@ php artisan jwt:generate-keys  # Creates back/keys/private.pem & public.pem
 php artisan migrate
 php artisan db:seed --class=RoleSeeder
 php artisan db:seed --class=SettingSeeder
-php artisan serve --port=8001
+php artisan serve --port=8000
 ```
 
 > **First admin:** created via the frontend setup wizard at `/setup` on first access (blocked by `EnsureSetupNotCompleted` middleware once any user exists). `AdminUserSeeder` is intentionally omitted — use it only for manual dev seeding.
@@ -90,9 +102,71 @@ cd front && pnpm run lint
 
 ## Key Notes
 
-- Backend runs on **port 8001** (not Laravel default 8000)
+- Backend runs on **port 8000** (the Laravel default)
+- Frontend dev server runs on **port 5173** (the Vite default); both ports are overridable with
+  `FRONT_PORT` and `BACK_PORT`. The Vite server uses `strictPort`, so a run
+  whose port is taken fails instead of listening somewhere else
+- The backend port is resolved before Laravel loads any env file
+  (`back/bootstrap/env-port.php`): `--port` first (what `pnpm run dev:back`
+  passes from `BACK_PORT`), then `SERVER_PORT` **in the environment of the
+  process** (an exported variable; a shell variable that is not exported never
+  reaches the child process), then the env file of the mode
+  (`back/.env.development`; `back/.env.production` when the command names
+  it (`php artisan serve --env=production`) or when `APP_ENV=production` is
+  exported), then the generic `back/.env` as the
+  fallback, and finally the default 8000. A declaration that is not a port
+  decides nothing and the next source is asked. The mode comes from the
+  environment of the PROCESS only, and the frontend follows the same rule,
+  so the proxy and the server choose the same file. `php artisan serve` prints
+  the port it took and the file it came from, when the port came from the
+  environment or from a file
+- A port given to the CLI is the strongest source, on both sides: the
+  developer asked for that port in that run, so the env files and the shell
+  decide nothing. With an explicit `--port` the backend resolver publishes
+  nothing (`php artisan serve --port=5175`), and the frontend wrapper does
+  not add its own `--port` next to the one of the command line
+  (`ionic serve --port=5175`, `pnpm run dev -- --port=5175`): the Ionic CLI
+  ignores the port when the flag appears twice and falls back to 8100
+- The frontend is started by the Ionic CLI, which always passes its own
+  `--port` to Vite (8100 by default). The `serve:before` hook of
+  `front/ionic.config.json` (`front/scripts/ionic-serve-before.js`) gives the
+  CLI the port of the project before it computes the final one, and
+  `front/scripts/ionic-serve.mjs` does the same for `pnpm run dev`, so a
+  direct `ionic serve` and `pnpm run dev` listen on the same port
+- Each port has two places to live: the env file of the mode is its
+  default (`FRONT_PORT` in `front/.env.development`, read by the Vite
+  configuration; `SERVER_PORT` in `back/.env.development`, read by the
+  backend before Laravel loads any env file), and the shell overrides it for
+  a single run. The shell wins. The setup script writes the backend port in
+  the file of the mode when it exists, and in the generic `back/.env`
+  otherwise
+- The proxy of the frontend points at the port the backend really listens
+  on: the Vite configuration resolves the port of the backend with the same
+  rules (the file of the mode first, the generic file as the fallback), so
+  the proxy and the server of a development run always meet.
+  `VITE_PROXY_TARGET` stays the explicit override and wins over everything
+- The env file the frontend reads is `front/.env.development` (development)
+  or `front/.env.production` (production). The `.env*.example` files next to
+  them are templates and no server reads them: editing one alone changes
+  nothing. The entry points of the frontend print the port and the file it
+  comes from, and warn when a template declares a port that is not the one
+  in use
+- The frontend reads the env file of the mode: `front/.env.development` in
+  development mode. The port has ONE home, that file: the generic
+  `front/.env` (the base of every mode) and the local variants
+  `front/.env.local` and `front/.env.development.local` do NOT decide it. A
+  `FRONT_PORT` written only there has no effect, and the entry points say
+  so and name the file the value belongs in
+- When an env file declares the port and another one wins over it, the entry
+  points say it and name the file to edit
+- Both port variables describe a development server, so the setup script
+  writes them only in development mode. In production the API runs behind
+  nginx and the frontend is a static bundle: the env files carry the real
+  URLs and no port
+- Backend requires **PHP 8.3+** (`back/composer.json` pins `^8.3`); the CI pipeline runs the suite on PHP 8.4
 - JWT uses RS256; keys must exist in `back/keys/` before token generation
-- Frontend build (`pnpm run build`) runs **ESLint + vue-tsc** before Vite build
+- Frontend build (`pnpm run build`) runs **vue-tsc** (typecheck) before the Vite build;
+  lint is a separate script (`pnpm run lint` = oxlint + ESLint)
 - Root `package.json` uses pnpm workspaces; always use `pnpm` from root
 - OAuth2 clients must be registered via admin API before use
 - A backend that resolves roles through `packages/sso-server` **requires** a confidential client whose `grant_types` allow `client_credentials` and its secret in `SSO_CLIENT_SECRET`: the access token the SSO mints from a DPoP-bound refresh token carries the DPoP binding (`cnf.jkt`), so it cannot be replayed from a server to ask for the roles, and the resolver has no `/me` fallback — without the credential it fails with `SsoConfigurationException`
@@ -300,16 +374,20 @@ Prefer Ionic layout utilities over custom CSS:
 ## Release Conventions
 
 Tags use standard semver format `vX.Y.Z` in both the monorepo and the mirror
-repo `gitlab.com/dowardev/sso-server`.
+repo `github.com/dowardev/sso-server`.
 
 ## Package Registries
 
 | Package | Registry | Source | Status |
 |---|---|---|---|
-| `@dowardev/sso-client` | npm | `packages/sso-client/` (published from branch) | Published @0.0.1 |
-| `dowardev/sso-server` | Packagist | mirror `gitlab.com/dowardev/sso-server` (built via `git subtree split --prefix=packages/sso-server`) | Manual publish (last: v0.1.0) |
+| `@dowardev/sso-client` | npm | `packages/sso-client/` (published from branch) | Published @0.4.0 (CI publishes it on a stable tag) |
+| `dowardev/sso-server` | Packagist | mirror `github.com/dowardev/sso-server` (built via `git subtree split --prefix=packages/sso-server`) | Published @0.2.1 (CI publishes it on a stable tag) |
 
 ### Publishing sso-client (npm)
+
+The `publish:npm` job of `.github/workflows/ci.yml` publishes it automatically on a
+stable semver tag (`vX.Y.Z`). The manual procedure, used for a hotfix outside a
+release, is:
 
 ```bash
 pnpm run build:sso-client
@@ -319,6 +397,12 @@ git commit -m "release(sso-client): vX.Y.Z"
 ```
 
 ### Publishing sso-server (Packagist)
+
+The `publish:composer` job of `.github/workflows/ci.yml` performs the split, the
+push to the mirror repo and the tag on a stable semver tag (`vX.Y.Z`). The manual
+procedure, used for a hotfix outside a release, is (the `sso-server-mirror`
+remote must point to `git@github.com:dowardev/sso-server.git`, the repo Packagist
+reads):
 
 ```bash
 git subtree split --prefix=packages/sso-server -b sso-server-split

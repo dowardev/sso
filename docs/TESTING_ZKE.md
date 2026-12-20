@@ -12,7 +12,7 @@ isolated worker, PRF enroll/restore bridge, inactivity re-lock).
 
 ```bash
 cd back && php artisan migrate   # creates passkey_credentials table
-pnpm run dev                    # front (:8101) + back (:8001)
+pnpm run dev                    # front (:5173) + back (:8000)
 ```
 
 ## 1. Regression — Basic must be untouched

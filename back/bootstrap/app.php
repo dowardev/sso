@@ -20,7 +20,7 @@ use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
-return Application::configure(basePath: dirname(__DIR__))
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
@@ -62,3 +62,27 @@ return Application::configure(basePath: dirname(__DIR__))
             ], 422);
         });
     })->create();
+
+require_once __DIR__.'/env-port.php';
+
+// The port of the backend is resolved BEFORE Laravel loads any env file: the
+// value published here is already in the environment when Laravel reads
+// `back/.env`, and Laravel does not overwrite a variable that is already set.
+// So the file of the mode decides the port, and the generic file is only the
+// fallback. See bootstrap/env-port.php for the whole precedence.
+$resolvedPort = sso_apply_env_port();
+
+if (
+    PHP_SAPI === 'cli'
+    && $resolvedPort !== null
+    && in_array('serve', $_SERVER['argv'] ?? [], true)
+    && ! sso_env_port_has_explicit_option($_SERVER['argv'] ?? [])
+) {
+    fwrite(STDERR, sprintf(
+        "backend-port: the backend port is %s (from %s)\n",
+        $resolvedPort['port'],
+        $resolvedPort['origin']
+    ));
+}
+
+return $app;
