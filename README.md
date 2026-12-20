@@ -187,6 +187,11 @@ FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 `fish` does not read the `VAR=value command` form, so there the same run is
 `env FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev`.
 
+The ports in these examples are example ports, not the ports of the project:
+they show ONE run for a developer whose defaults (5173 and 8000) are already
+taken by another project. The project itself keeps the defaults of the
+tools, and the file of the mode decides them.
+
 2. The env file of the mode, which is the default of the project. The
    setup script writes the port there, so the value survives every run:
    `FRONT_PORT` in `front/.env.development` (read by the Vite configuration)
@@ -205,17 +210,17 @@ explanation:
    not depend on how the shell exports a variable:
 
 ```bash
-BACK_PORT=4000 pnpm run dev:back
+BACK_PORT=8101 pnpm run dev:back
 ```
 
 2. `SERVER_PORT` in the environment of the process. Laravel takes it as the
    default of the option (`Env::get('SERVER_PORT')` in `ServeCommand`), so an
-   exported `SERVER_PORT=4000` moves the server. A variable that is not
-   exported is invisible to the child process: `SERVER_PORT=4000` on its own
-   in bash or zsh, and `set SERVER_PORT 4000` in fish, leave the application
+   exported `SERVER_PORT=8101` moves the server. A variable that is not
+   exported is invisible to the child process: `SERVER_PORT=8101` on its own
+   in bash or zsh, and `set SERVER_PORT 8101` in fish, leave the application
    reading its env file and listening on 8000. To reach the process, export
-   the variable (`export SERVER_PORT=4000`, or `set -x SERVER_PORT 4000` in
-   fish) or name the port in the command (`php artisan serve --port=4000`).
+   the variable (`export SERVER_PORT=8101`, or `set -x SERVER_PORT 8101` in
+   fish) or name the port in the command (`php artisan serve --port=8101`).
 3. The env file of the mode: `back/.env.development` in development and
    `back/.env.production` in production. The mode is `production` when the
    command names the production file (`php artisan serve --env=production`)
@@ -239,7 +244,7 @@ BACK_PORT=4000 pnpm run dev:back
 `php artisan serve` says which port it took and where it came from, when the
 port came from the environment or from a file:
 
-    backend-port: the backend port is 4000 (from .../back/.env.development)
+    backend-port: the backend port is 8000 (from .../back/.env.development)
 
 When nothing declares a port, the server keeps the default of Laravel (8000)
 and the line is not printed: there is no origin to report. An explicit
@@ -274,7 +279,7 @@ A `FRONT_PORT` written in any of them does not decide anything, and the entry
 points say so and name the file the value belongs in:
 
 ```text
-ionic-serve: front/.env declares FRONT_PORT=5174, but the port of the frontend does not come from that file: the port in use comes from front/.env.development. Move FRONT_PORT to front/.env.development, or delete front/.env.
+ionic-serve: front/.env declares FRONT_PORT=8201, but the port of the frontend does not come from that file: the port in use comes from front/.env.development. Move FRONT_PORT to front/.env.development, or delete front/.env.
 ```
 
 Every extra variant would be another guess for the developer, so there is
@@ -283,7 +288,7 @@ only one: the file of the mode decides, and the shell decides over it.
 To keep a different port for good, change `FRONT_PORT` in
 `front/.env.development` (the setup script writes that file from the
 `FRONTEND_URL` of the backend, so the two entries below have to follow) or
-start a single run with `FRONT_PORT=5174 pnpm run dev`.
+start a single run with `FRONT_PORT=8201 pnpm run dev`.
 
 Both variables describe a development server, so the setup script only
 writes them in development mode. In production the API runs behind nginx and
