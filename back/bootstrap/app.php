@@ -107,7 +107,7 @@ $envMode = sso_apply_env_mode();
 
 if (! is_file($envMode['mode_file'])) {
     $message = sprintf(
-        "backend-env: the env file of the mode %s does not exist (%s). %s",
+        'backend-env: the env file of the mode %s does not exist (%s). %s',
         $envMode['mode'],
         $envMode['mode_file'],
         $envMode['fallback']
