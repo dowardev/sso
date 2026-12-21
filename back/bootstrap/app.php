@@ -106,8 +106,8 @@ if (
 $envMode = sso_apply_env_mode();
 
 if (! is_file($envMode['mode_file'])) {
-    fwrite(STDERR, sprintf(
-        "backend-env: the env file of the mode %s does not exist (%s). %s\n",
+    $message = sprintf(
+        "backend-env: the env file of the mode %s does not exist (%s). %s",
         $envMode['mode'],
         $envMode['mode_file'],
         $envMode['fallback']
@@ -117,7 +117,15 @@ if (! is_file($envMode['mode_file'])) {
                 $envMode['mode_file'].'.example',
                 $envMode['mode_file']
             )
-    ));
+    );
+
+    // A web request has no STDERR: the report goes to the log of the
+    // application instead of crashing the request with an undefined constant.
+    if (defined('STDERR')) {
+        fwrite(STDERR, $message."\n");
+    } else {
+        error_log($message);
+    }
 }
 
 $app->loadEnvironmentFrom(basename($envMode['file']));

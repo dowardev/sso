@@ -54,6 +54,11 @@ The script handles the entire setup: dependencies, the env file of the mode it
 configures, JWT keys, database migrations, seeders, and frontend
 configuration. See `./setup.sh --help` for all options.
 
+An installation that still carries the generic file keeps its configuration:
+when the file of the mode does not exist and the generic file does, the setup
+makes the generic file the file of the mode, so the `APP_KEY` and the
+database credentials of that installation survive the setup.
+
 ---
 
 ## Tech Stack
@@ -389,7 +394,9 @@ the declarations they hold, and the report names the file of the mode where
 each one belongs. The one exception is a missing file of the mode: when it
 does not exist and the generic file does, the generic file decides so a
 server that still carries it keeps serving, and the report names the
-fallback.
+fallback. The port follows the same exception: when the file of the mode does
+not exist, the generic file decides the port too, so an installation that
+still carries it keeps the port it declares.
 
 The mode is resolved before any file is read: the command line
 (`--env=<mode>`), then `APP_ENV` in the environment of the process, then the

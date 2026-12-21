@@ -754,7 +754,9 @@ The development ports default to the ones the tools use out of the box,
 **5173** (frontend) and **8000** (backend). Each port lives in the env file
 of the mode, which the setup script writes: `FRONT_PORT` in
 `front/.env.development` and `SERVER_PORT` in `back/.env.development`. The
-generic file is not in that chain: it is never a source of a port. The
+generic file is not in that chain: it is never a source of a port, with the
+same exception as the configuration (when the file of the mode does not exist
+and the generic file does, the generic file decides the port too). The
 shell overrides that value for a single run, for the case where another
 project already holds the port:
 

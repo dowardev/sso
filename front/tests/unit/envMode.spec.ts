@@ -131,7 +131,7 @@ describe('the env file of the mode of the frontend', () => {
     expect(declarations['VITE_QUOTED']).toBe('a value');
     expect(declarations['VITE_INLINE']).toBe('http://localhost:8000/api');
     expect(declarations['VITE_LAST']).toBe('last');
-    expect(declarations['VITE_SPACED']).toBe('two');
+    expect(declarations['VITE_SPACED']).toBe('two words');
     expect(declarations['VITE_EXPORTED']).toBeUndefined();
     expect(declarations['NOT_A_DECLARATION']).toBeUndefined();
   });

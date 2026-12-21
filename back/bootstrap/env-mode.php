@@ -33,9 +33,10 @@ if (! function_exists('sso_env_strip_comment')) {
     /**
      * The value of a declaration, the way dotenv reads it.
      *
-     * An unquoted value ends at the first space or `#`, so
-     * `SERVER_PORT=4000 # the port` declares 4000 and not "4000 # the port".
-     * A quoted value keeps everything inside its quotes.
+     * An unquoted value ends at the first `#` and the spaces around it are
+     * trimmed, so `SERVER_PORT=4000 # the port` declares 4000 and
+     * `APP_NAME=two words` declares "two words". A quoted value keeps
+     * everything inside its quotes.
      */
     function sso_env_strip_comment(string $value): string
     {
@@ -48,7 +49,9 @@ if (! function_exists('sso_env_strip_comment')) {
             return $end === false ? $value : substr($value, 1, $end - 1);
         }
 
-        return substr($value, 0, strcspn($value, " \t#"));
+        $cut = strpos($value, '#');
+
+        return rtrim($cut === false ? $value : substr($value, 0, $cut));
     }
 }
 

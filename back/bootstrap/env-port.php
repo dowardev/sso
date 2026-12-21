@@ -18,7 +18,10 @@
  *   4. 8000: the default of Laravel.
  *
  * The generic file (`back/.env`) is not in the chain: under this model it is
- * read only to report the declarations that do not apply.
+ * read only to report the declarations that do not apply. The one exception
+ * is the exception of the configuration: when the file of the mode does not
+ * exist and the generic file does, the generic file decides, so an
+ * installation that still carries it keeps the port it declares.
  *
  * A value that is not a port is ignored: an invalid declaration never decides
  * anything, and the next source of the precedence is consulted. The origin of
@@ -162,9 +165,9 @@ if (! function_exists('sso_env_port_strip_comment')) {
     /**
      * The value of a declaration, the way dotenv reads it.
      *
-     * An unquoted value ends at the first space or `#`, so
-     * `SERVER_PORT=4000 # the port` declares 4000 and not "4000 # the port".
-     * A quoted value keeps everything inside its quotes.
+     * An unquoted value ends at the first `#` and the spaces around it are
+     * trimmed, so `SERVER_PORT=4000 # the port` declares 4000. A quoted value
+     * keeps everything inside its quotes.
      */
     function sso_env_port_strip_comment(string $value): string
     {
@@ -274,8 +277,12 @@ if (! function_exists('sso_resolve_env_port')) {
             return ['port' => trim($exported), 'origin' => 'the environment'];
         }
 
-        if (array_key_exists('file', $options)) {
+        $explicit = array_key_exists('file', $options);
+
+        if ($explicit) {
             $file = $options['file'];
+        } elseif (array_key_exists('mode_file', $options)) {
+            $file = $options['mode_file'];
         } elseif (array_key_exists('mode', $options)) {
             $file = sso_env_port_file($options['mode']);
         } else {
@@ -286,6 +293,23 @@ if (! function_exists('sso_resolve_env_port')) {
 
         if ($fromFile !== null) {
             return ['port' => $fromFile, 'origin' => $file];
+        }
+
+        // The file of the mode is the only file that decides the port. The one
+        // exception is the exception of the configuration: when the file of
+        // the mode does not exist and the generic file does, the generic file
+        // decides, so an installation that still carries it keeps the port it
+        // declares instead of falling back to the default.
+        if (! $explicit && ! is_file($file)) {
+            $generic = array_key_exists('generic_file', $options)
+                ? $options['generic_file']
+                : sso_env_port_generic_file();
+
+            $fromGeneric = sso_env_port_from_file($generic);
+
+            if ($fromGeneric !== null) {
+                return ['port' => $fromGeneric, 'origin' => $generic];
+            }
         }
 
         return ['port' => null, 'origin' => 'the default of Laravel'];

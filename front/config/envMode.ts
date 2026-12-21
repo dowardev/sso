@@ -57,8 +57,9 @@ const DECLARATION = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/;
 /**
  * The value of a declaration, the way dotenv reads it.
  *
- * An unquoted value ends at the first space or `#`, so `SERVER_PORT=4000 #
- * the port` declares 4000 and not "4000 # the port". A quoted value keeps
+ * An unquoted value ends at the first `#` and the spaces around it are
+ * trimmed, so `SERVER_PORT=4000 # the port` declares 4000 and
+ * `VITE_SPACED=two words` declares "two words". A quoted value keeps
  * everything inside its quotes.
  */
 function stripEnvComment(value: string): string {
@@ -71,17 +72,17 @@ function stripEnvComment(value: string): string {
     return end === -1 ? trimmed : trimmed.slice(1, end);
   }
 
-  const cut = trimmed.search(/[\s#]/);
+  const cut = trimmed.indexOf('#');
 
-  return cut === -1 ? trimmed : trimmed.slice(0, cut);
+  return (cut === -1 ? trimmed : trimmed.slice(0, cut)).trim();
 }
 
 /**
  * The declarations of an env file, the way dotenv reads them.
  *
  * An optional `export ` prefix is accepted, a quoted value keeps everything
- * inside its quotes, an unquoted value ends at the first space or `#`, and
- * the comments and the blank lines are ignored. The LAST declaration of a
+ * inside its quotes, an unquoted value ends at the first `#`, and the
+ * comments and the blank lines are ignored. The LAST declaration of a
  * name wins, like dotenv does.
  */
 export function readEnvDeclarations(params: { file: string }): Record<string, string> {

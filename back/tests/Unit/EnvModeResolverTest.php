@@ -232,7 +232,6 @@ class EnvModeResolverTest extends TestCase
         $mode = sso_env_mode([
             'argv' => ['artisan'],
             'appEnv' => null,
-            'channel' => null,
             'channel' => 'production',
         ]);
 
@@ -244,7 +243,6 @@ class EnvModeResolverTest extends TestCase
         $mode = sso_env_mode([
             'argv' => ['artisan'],
             'appEnv' => 'testing',
-            'channel' => null,
             'channel' => 'production',
         ]);
 

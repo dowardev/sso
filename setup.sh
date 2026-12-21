@@ -300,6 +300,16 @@ configure_backend() {
         fi
     fi
 
+    # An installation that still carries the generic file keeps its
+    # configuration: the generic file becomes the file of the mode, so the
+    # APP_KEY and the database credentials of that installation survive the
+    # setup. The generic file is never read as a source of values: it only
+    # becomes the file of the mode when the file of the mode does not exist.
+    if [ ! -f "$mode_file" ] && [ -f ".env" ]; then
+        log_warn "The file of the mode ($mode_file) does not exist and the generic file does: the generic file becomes the file of the mode."
+        cp ".env" "$mode_file"
+    fi
+
     # Preserve existing values so a re-run after a mid-way failure doesn't
     # force the user to re-enter everything: previous values become defaults.
     local prev_app_name prev_app_url prev_frontend_url
@@ -692,6 +702,14 @@ configure_frontend() {
             cd "$SCRIPT_DIR"
             return
         fi
+    fi
+
+    # The generic file of the frontend becomes the file of the mode when the
+    # file of the mode does not exist, so the VITE_* values of an existing
+    # installation survive the setup.
+    if [ ! -f "$target_file" ] && [ -f ".env" ]; then
+        log_warn "The file of the mode ($target_file) does not exist and the generic file does: the generic file becomes the file of the mode."
+        cp ".env" "$target_file"
     fi
 
     # Verify the frontend env file is configured. The Vite build bakes these

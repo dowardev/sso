@@ -38,6 +38,11 @@ describe('the setup script', () => {
     expect(script).not.toContain('if [ -f ' + GENERIC + ' ]; then');
   });
 
+  it('keeps the configuration of an installation that still carries the generic file', () => {
+    expect(script).toContain('if [ ! -f "$mode_file" ] && [ -f "' + PREFIX + '" ]; then');
+    expect(script).toContain('if [ ! -f "$target_file" ] && [ -f "' + PREFIX + '" ]; then');
+  });
+
   it('writes the file of the mode of the frontend', () => {
     expect(script).toContain('target_file="' + PREFIX + '.development"');
     expect(script).toContain('target_file="' + PREFIX + '.production"');

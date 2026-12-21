@@ -145,7 +145,9 @@ the artisan commands with `--env=testing`.
   (`back/.env.development`; `back/.env.production` when the command names
   it (`php artisan serve --env=production`) or when `APP_ENV=production` is
   exported), and finally the default 8000. The generic file is not in that
-  chain. A declaration that is not a port decides nothing and the next
+  chain, with the same exception as the configuration: when the file of the
+  mode does not exist and the generic file does, the generic file decides the
+  port too. A declaration that is not a port decides nothing and the next
   source is asked. The frontend follows the same rule, so the proxy and the
   server choose the same file. `php artisan serve` prints the port it took
   and the file it came from, when the port came from the environment or from

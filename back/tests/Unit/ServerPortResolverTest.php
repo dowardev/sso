@@ -99,6 +99,55 @@ class ServerPortResolverTest extends TestCase
         $this->assertSame('8000', sso_env_port_from_file($generic));
     }
 
+    /**
+     * The exception of the configuration: when the file of the mode does not
+     * exist and the generic file does, the generic file decides the port too,
+     * so an installation that still carries it keeps the port it declares.
+     */
+    public function test_the_generic_file_decides_the_port_when_the_file_of_the_mode_is_missing(): void
+    {
+        $generic = $this->writeEnvFile('generic', "SERVER_PORT=4100\n");
+
+        $resolved = sso_resolve_env_port([
+            'exported' => null,
+            'mode_file' => $this->workspace.'/.env.development',
+            'generic_file' => $generic,
+        ]);
+
+        $this->assertSame('4100', $resolved['port']);
+        $this->assertSame($generic, $resolved['origin']);
+    }
+
+    public function test_the_file_of_the_mode_wins_over_the_generic_file(): void
+    {
+        $generic = $this->writeEnvFile('generic', "SERVER_PORT=4100\n");
+        $mode = $this->writeEnvFile('mode', "SERVER_PORT=4200\n");
+
+        $resolved = sso_resolve_env_port([
+            'exported' => null,
+            'mode_file' => $mode,
+            'generic_file' => $generic,
+        ]);
+
+        $this->assertSame('4200', $resolved['port']);
+        $this->assertSame($mode, $resolved['origin']);
+    }
+
+    public function test_the_generic_file_does_not_decide_the_port_when_the_file_of_the_mode_exists(): void
+    {
+        $generic = $this->writeEnvFile('generic', "SERVER_PORT=4100\n");
+        $mode = $this->writeEnvFile('mode', "APP_ENV=local\n");
+
+        $resolved = sso_resolve_env_port([
+            'exported' => null,
+            'mode_file' => $mode,
+            'generic_file' => $generic,
+        ]);
+
+        $this->assertNull($resolved['port']);
+        $this->assertSame('the default of Laravel', $resolved['origin']);
+    }
+
     public function test_an_inline_comment_does_not_hide_the_port(): void
     {
         $file = $this->writeEnvFile('mode', "SERVER_PORT=4000 # the port\n");
