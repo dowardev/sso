@@ -524,7 +524,7 @@ run_checks() {
         
         if validate_test_environment "$PWD" "$BACKEND_DIR"; then
           run_cmd "Backend: tests (PHPUnit, sqlite :memory:)" \
-            "cd $BACKEND_DIR && php artisan test"
+            "cd $BACKEND_DIR && php artisan test --env=testing"
         else
           if [[ "$DRY_RUN" == "true" ]]; then
             log_warn "Dry-run: backend test env incomplete — checks would fail in a real run"
@@ -553,7 +553,7 @@ run_checks() {
       
       if validate_test_environment "$PWD" "$PWD"; then
         run_cmd "Backend: tests (PHPUnit, sqlite :memory:)" \
-          "composer install --prefer-dist --no-progress --no-interaction && php artisan test"
+          "composer install --prefer-dist --no-progress --no-interaction && php artisan test --env=testing"
       else
         if [[ "$DRY_RUN" == "true" ]]; then
           log_warn "Dry-run: backend test env incomplete — checks would fail in a real run"
@@ -597,8 +597,15 @@ deploy_fullstack() {
     run_cmd "Backend: composer install --no-dev" \
       "cd '$BUILD_DIR' && composer install --no-dev --optimize-autoloader --no-interaction"
 
+    # One file per mode decides: the build of the backend runs in the mode
+    # `production`, so the file of that mode is the one that decides. A
+    # project that still has the generic file keeps its configuration: the
+    # generic file is migrated to the file of the mode.
+    run_cmd "Backend: prepare the env file of the mode" \
+      "cd '$BUILD_DIR' && if [ ! -f .env.production ] && [ -f .env ]; then cp .env .env.production; fi"
+
     run_cmd "Backend: cache config & routes" \
-      "cd '$BUILD_DIR' && php artisan config:cache && php artisan route:cache"
+      "cd '$BUILD_DIR' && php artisan config:cache --env=production && php artisan route:cache --env=production"
 
     # Build excludes with globbing disabled so patterns like ".env*" reach
     # tar literally. With globbing on, ".env*" expands against the cwd (repo

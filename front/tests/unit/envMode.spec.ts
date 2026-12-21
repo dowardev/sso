@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   CLIENT_ENV_PREFIX,
+  modeEnvDefines,
   modeEnvFile,
   readEnvDeclarations,
   resolveModeEnv,
@@ -133,6 +134,37 @@ describe('the env file of the mode of the frontend', () => {
     expect(declarations['VITE_SPACED']).toBe('two');
     expect(declarations['VITE_EXPORTED']).toBeUndefined();
     expect(declarations['NOT_A_DECLARATION']).toBeUndefined();
+  });
+
+  it('publishes the value of the shell for a name that an ignored file also declares', () => {
+    write('.env.development', 'VITE_API_URL=http://localhost:8000/api\n');
+    write('.env', 'VITE_FROM_SHELL=ignored\n');
+
+    const resolved = resolveModeEnv({
+      dir,
+      mode: 'development',
+      shell: { VITE_FROM_SHELL: 'http://localhost:9000/api' },
+    });
+
+    const defines = modeEnvDefines({ modeEnv: resolved });
+
+    expect(defines['import.meta.env.VITE_FROM_SHELL']).toBe(
+      JSON.stringify('http://localhost:9000/api'),
+    );
+    expect(defines['import.meta.env.VITE_API_URL']).toBe(
+      JSON.stringify('http://localhost:8000/api'),
+    );
+  });
+
+  it('neutralizes a name of an ignored file that nobody declares', () => {
+    write('.env.development', 'VITE_API_URL=http://localhost:8000/api\n');
+    write('.env', 'VITE_ONLY_GENERIC=http://localhost:9999/api\n');
+
+    const resolved = resolveModeEnv({ dir, mode: 'development', shell: {} });
+
+    const defines = modeEnvDefines({ modeEnv: resolved });
+
+    expect(defines['import.meta.env.VITE_ONLY_GENERIC']).toBe('undefined');
   });
 
   it('reports nothing when there is nothing to report', () => {

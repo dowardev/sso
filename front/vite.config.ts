@@ -6,7 +6,7 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import type { UserConfigEnv } from 'vite';
 import { frontPortEnv, resolveDevPorts } from './config/devPorts';
-import { CLIENT_ENV_PREFIX, modeEnvReport, resolveModeEnv } from './config/envMode';
+import { CLIENT_ENV_PREFIX, modeEnvDefines, modeEnvReport, resolveModeEnv } from './config/envMode';
 
 // https://vitejs.dev/config/
 export default defineConfig((env) => {
@@ -32,17 +32,7 @@ export default defineConfig((env) => {
   // configuration, not by Vite. Vite loads the generic file and the local
   // variants on its own, and under this model they are not sources: a
   // declaration of one of them never reaches the application.
-  const define: Record<string, string> = {};
-
-  for (const [name, value] of Object.entries(modeEnv.client)) {
-    define[`import.meta.env.${name}`] = JSON.stringify(value);
-  }
-
-  for (const entry of modeEnv.ignored) {
-    if (entry.name.startsWith(CLIENT_ENV_PREFIX)) {
-      define[`import.meta.env.${entry.name}`] = 'undefined';
-    }
-  }
+  const define: Record<string, string> = modeEnvDefines({ modeEnv });
 
   // The report of the ignored declarations. It is a report of the run, so it
   // is not printed by the test runner.

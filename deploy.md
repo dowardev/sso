@@ -222,7 +222,7 @@ cp .env.production.example .env.production
 php artisan key:generate --env=production
 
 # Generate RSA keys for JWT (auto-creates keys/ if needed)
-php artisan jwt:generate-keys
+php artisan jwt:generate-keys --env=production
 
 # Configure .env.production (see Deployment Configuration section)
 

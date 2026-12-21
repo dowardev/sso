@@ -43,4 +43,10 @@ describe('the setup script', () => {
     expect(script).toContain('target_file="' + PREFIX + '.production"');
     expect(script).toContain('sed_set "$target_file"');
   });
+
+  it('runs every artisan command in the mode that it configures', () => {
+    expect(script).toContain('SSO_ENV_MODE="development"');
+    expect(script).toContain('SSO_ENV_MODE="production"');
+    expect(script).toContain('export SSO_ENV_MODE');
+  });
 });

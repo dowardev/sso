@@ -341,7 +341,9 @@ jobs:
 
       - name: Run Laravel tests
         working-directory: back
-        run: php artisan test
+        # The mode of the job is `testing`: the file of that mode is the one
+        # that decides, and the command says which mode it runs.
+        run: php artisan test --env=testing
 
   frontend_test_unit:
     name: frontend_test_unit
@@ -562,8 +564,12 @@ jobs:
       - name: Cache application
         working-directory: back
         run: |
-          php artisan config:cache
-          php artisan route:cache
+          # The mode of the build is `production`: the file of that mode is
+          # the one that decides, and the commands say which mode they run.
+          cp .env.production.example .env.production
+          php artisan config:cache --env=production
+          php artisan route:cache --env=production
+          rm -f .env.production
 
       - name: Upload backend build
         uses: actions/upload-artifact@v4

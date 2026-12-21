@@ -222,6 +222,39 @@ export function resolveModeEnv(params: {
 }
 
 /**
+ * The `define` of the Vite configuration: the variables that reach the
+ * application.
+ *
+ * The variables of the mode are published with their value, and a name that
+ * only an ignored file declares is neutralized, so it never reaches the
+ * application. A name that the shell declares is published with the value
+ * of the shell even when an ignored file also declares it: the shell wins
+ * over every file.
+ */
+export function modeEnvDefines(params: { modeEnv: ModeEnv }): Record<string, string> {
+  const { modeEnv } = params;
+  const defines: Record<string, string> = {};
+
+  for (const [name, value] of Object.entries(modeEnv.client)) {
+    defines[`import.meta.env.${name}`] = JSON.stringify(value);
+  }
+
+  for (const entry of modeEnv.ignored) {
+    if (!entry.name.startsWith(CLIENT_ENV_PREFIX)) {
+      continue;
+    }
+
+    if (entry.name in modeEnv.client) {
+      continue;
+    }
+
+    defines[`import.meta.env.${entry.name}`] = 'undefined';
+  }
+
+  return defines;
+}
+
+/**
  * The lines of the report of the ignored declarations.
  *
  * The report names every declaration that does not apply and the file of

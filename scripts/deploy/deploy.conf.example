@@ -15,7 +15,9 @@ BACKEND_DIR="back"
 FRONTEND_DIR="front"
 
 # Backend build command (runs in isolated temp dir)
-BACKEND_BUILD_CMD="composer install --no-dev --optimize-autoloader && php artisan config:cache && php artisan route:cache"
+# One file per mode decides: the build runs in the mode `production`, so the
+# commands say which mode they run.
+BACKEND_BUILD_CMD="composer install --no-dev --optimize-autoloader && php artisan config:cache --env=production && php artisan route:cache --env=production"
 
 # Files to exclude from backend tarball
 BACKEND_ARTIFACT_EXCLUDES=".git node_modules vendor .env* storage/* bootstrap/cache/*.php"
@@ -23,7 +25,10 @@ BACKEND_ARTIFACT_EXCLUDES=".git node_modules vendor .env* storage/* bootstrap/ca
 # Remote commands after extract (on server)
 # storage/framework/* is excluded from the tarball, so the framework dirs
 # must be created on the server or Blade fails with "Please provide a valid cache path."
-BACKEND_REMOTE_CMD="mkdir -p storage/framework/views storage/framework/cache/data storage/framework/sessions && chmod -R 775 storage bootstrap/cache && composer install --no-dev --optimize-autoloader && php artisan migrate --force && php artisan config:cache && php artisan route:cache"
+# One file per mode decides: the server keeps its configuration in the file
+# of the mode. A server that still has the generic file migrates it to the
+# file of the mode, and every artisan command names the mode it runs.
+BACKEND_REMOTE_CMD="mkdir -p storage/framework/views storage/framework/cache/data storage/framework/sessions && chmod -R 775 storage bootstrap/cache && if [ -f .env ] && [ ! -f .env.production ]; then cp .env .env.production; fi && composer install --no-dev --optimize-autoloader && php artisan migrate --force --env=production && php artisan config:cache --env=production && php artisan route:cache --env=production"
 
 # Frontend build command
 FRONTEND_BUILD_CMD="pnpm install --frozen-lockfile && pnpm exec vite build"

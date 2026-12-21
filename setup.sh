@@ -207,9 +207,17 @@ done
 # it configures.
 if [ "$DEV_MODE" = true ]; then
     BACK_MODE_FILE=".env.development"
+    SSO_ENV_MODE="development"
 else
     BACK_MODE_FILE=".env.production"
+    SSO_ENV_MODE="production"
 fi
+
+# Every artisan command of the setup runs in the mode that the setup
+# configures, so each one reads the file of that mode. The channel is the one
+# of the project, and it does not touch APP_ENV: that variable belongs to
+# the application, and in the mode of the development it is `local`.
+export SSO_ENV_MODE
 
 error_handler() {
     local exit_code=$?

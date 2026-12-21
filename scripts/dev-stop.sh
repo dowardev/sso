@@ -145,7 +145,7 @@ front_port() {
 }
 
 # The port of the backend: the shell, then the environment, then the env file
-# of the mode, then the generic file, then the default.
+# of the mode, then the default. The generic file never decides a port.
 back_port() {
   if [ -n "${BACK_PORT:-}" ]; then
     if valid_port "$BACK_PORT"; then
