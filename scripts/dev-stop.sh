@@ -8,7 +8,8 @@
 #
 # The ports are the ones the servers were started with: the shell first, then
 # the env file of the mode (the frontend one for the Vite server, the backend
-# one for `artisan serve`), then the default of the tool.
+# one for `artisan serve`), then the default of the tool. The generic file and
+# the local variants are never a source: they do not decide a port.
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -20,14 +21,30 @@ DEFAULT_BACK_PORT=8000
 # they are not in the list.
 FRONT_ENV_FILES="${FRONT_ENV_FILES:-$PROJECT_ROOT/front/.env.development}"
 
-# The env file of the backend. The file of the mode decides the port, the same
-# way the server resolves it (see back/bootstrap/env-port.php): the mode is
-# `production` only when APP_ENV=production is exported. The generic file is
-# the fallback of Laravel, so it is the second one of the list.
+# Whether a value names a mode. The rules are the ones of the server (see
+# back/bootstrap/env-mode.php): a name is a word, and `local` is not a mode.
+is_mode_name() {
+  case "$1" in
+    '' | *[!A-Za-z0-9_-]*) return 1 ;;
+  esac
+
+  case "$(printf '%s' "$1" | tr 'A-Z' 'a-z')" in
+    local) return 1 ;;
+  esac
+
+  return 0
+}
+
+# The mode of the backend, the same way the server resolves it (see
+# back/bootstrap/env-mode.php): the application environment of the process
+# first, then the channel of the mode, then the default of the console. An
+# application environment that is not a mode (`local`) decides nothing.
 BACK_MODE="${BACK_MODE:-}"
 if [ -z "$BACK_MODE" ]; then
-  if [ "${APP_ENV:-}" = "production" ]; then
-    BACK_MODE="production"
+  if is_mode_name "${APP_ENV:-}"; then
+    BACK_MODE="$APP_ENV"
+  elif is_mode_name "${SSO_ENV_MODE:-}"; then
+    BACK_MODE="$SSO_ENV_MODE"
   else
     BACK_MODE="development"
   fi
@@ -35,9 +52,10 @@ fi
 
 BACK_MODE_FILE="${BACK_MODE_FILE:-$PROJECT_ROOT/back/.env.$BACK_MODE}"
 
-if [ -z "${BACK_ENV_FILES:-}" ]; then
-  BACK_ENV_FILES="$BACK_MODE_FILE $PROJECT_ROOT/back/.env"
-fi
+# The file of the mode is the only file that decides the port of the backend:
+# the generic file and the local variants are never a source, so they are not
+# in the list.
+BACK_ENV_FILES="${BACK_ENV_FILES:-$BACK_MODE_FILE}"
 
 # The port declared in an env file. The LAST VALID declaration wins, the way
 # the server resolves it (see back/bootstrap/env-port.php): a declaration that

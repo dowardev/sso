@@ -202,6 +202,15 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+# One file per mode decides: the backend reads the file of the mode, and the
+# generic file is never a source. The setup writes the file of the mode that
+# it configures.
+if [ "$DEV_MODE" = true ]; then
+    BACK_MODE_FILE=".env.development"
+else
+    BACK_MODE_FILE=".env.production"
+fi
+
 error_handler() {
     local exit_code=$?
     log_error "Error on line $1 (exit code: $exit_code)"
@@ -259,11 +268,18 @@ configure_backend() {
     cd "$BACK_DIR"
 
     local example_file=""
+    local mode_file=""
     if [ "$DEV_MODE" = true ]; then
         example_file=".env.development.example"
+        mode_file=".env.development"
     else
         example_file=".env.production.example"
+        mode_file=".env.production"
     fi
+
+    # One file per mode decides: the setup writes the file of the mode that it
+    # configures, and the generic file is never a source.
+    BACK_MODE_FILE="$mode_file"
 
     if [ ! -f "$example_file" ]; then
         log_warn "Backend example file not found: $example_file, trying .env.example"
@@ -281,24 +297,24 @@ configure_backend() {
     local prev_app_name prev_app_url prev_frontend_url
     local prev_db_host prev_db_port prev_db_database prev_db_username prev_db_password
     local prev_mail_host prev_mail_username prev_mail_password prev_mail_from_address
-    if [ -f ".env" ]; then
-        prev_app_name="$(unquote_env_val "$(get_env_default APP_NAME ".env")")"
-        prev_app_url="$(unquote_env_val "$(get_env_default APP_URL ".env")")"
-        prev_frontend_url="$(unquote_env_val "$(get_env_default FRONTEND_URL ".env")")"
-        prev_db_host="$(unquote_env_val "$(get_env_default DB_HOST ".env")")"
-        prev_db_port="$(unquote_env_val "$(get_env_default DB_PORT ".env")")"
-        prev_db_database="$(unquote_env_val "$(get_env_default DB_DATABASE ".env")")"
-        prev_db_username="$(unquote_env_val "$(get_env_default DB_USERNAME ".env")")"
-        prev_db_password="$(unquote_env_val "$(get_env_default DB_PASSWORD ".env")")"
-        prev_mail_host="$(unquote_env_val "$(get_env_default MAIL_HOST ".env")")"
-        prev_mail_username="$(unquote_env_val "$(get_env_default MAIL_USERNAME ".env")")"
-        prev_mail_password="$(unquote_env_val "$(get_env_default MAIL_PASSWORD ".env")")"
-        prev_mail_from_address="$(unquote_env_val "$(get_env_default MAIL_FROM_ADDRESS ".env")")"
+    if [ -f "$mode_file" ]; then
+        prev_app_name="$(unquote_env_val "$(get_env_default APP_NAME "$mode_file")")"
+        prev_app_url="$(unquote_env_val "$(get_env_default APP_URL "$mode_file")")"
+        prev_frontend_url="$(unquote_env_val "$(get_env_default FRONTEND_URL "$mode_file")")"
+        prev_db_host="$(unquote_env_val "$(get_env_default DB_HOST "$mode_file")")"
+        prev_db_port="$(unquote_env_val "$(get_env_default DB_PORT "$mode_file")")"
+        prev_db_database="$(unquote_env_val "$(get_env_default DB_DATABASE "$mode_file")")"
+        prev_db_username="$(unquote_env_val "$(get_env_default DB_USERNAME "$mode_file")")"
+        prev_db_password="$(unquote_env_val "$(get_env_default DB_PASSWORD "$mode_file")")"
+        prev_mail_host="$(unquote_env_val "$(get_env_default MAIL_HOST "$mode_file")")"
+        prev_mail_username="$(unquote_env_val "$(get_env_default MAIL_USERNAME "$mode_file")")"
+        prev_mail_password="$(unquote_env_val "$(get_env_default MAIL_PASSWORD "$mode_file")")"
+        prev_mail_from_address="$(unquote_env_val "$(get_env_default MAIL_FROM_ADDRESS "$mode_file")")"
     fi
 
-    backup_file ".env"
-    if [ ! -f ".env" ]; then
-        cp "$example_file" ".env"
+    backup_file "$mode_file"
+    if [ ! -f "$mode_file" ]; then
+        cp "$example_file" "$mode_file"
     fi
 
     local app_name app_url frontend_url
@@ -347,31 +363,31 @@ configure_backend() {
 
         app_name="$(ask "App name" "$default_app_name")"
         # Persist immediately so a cancelled/failed run keeps answered values.
-        sed_set ".env" "APP_NAME" "$app_name"
+        sed_set "$mode_file" "APP_NAME" "$app_name"
         while :; do
             app_url="$(ask "App URL" "$default_app_url")"
             app_url="$(normalize_url "$app_url")" && break
             log_error "URL cannot be empty. Enter something like http://localhost:${BACK_PORT:-8000}"
         done
-        sed_set ".env" "APP_URL" "$app_url"
+        sed_set "$mode_file" "APP_URL" "$app_url"
         while :; do
             frontend_url="$(ask "Frontend URL" "$default_frontend_url")"
             frontend_url="$(normalize_url "$frontend_url")" && break
             log_error "URL cannot be empty. Enter something like http://localhost:${FRONT_PORT:-5173}"
         done
-        sed_set ".env" "FRONTEND_URL" "$frontend_url"
+        sed_set "$mode_file" "FRONTEND_URL" "$frontend_url"
 
         db_connection="$(get_env_default DB_CONNECTION "$example_file")"
         db_host="$(ask "DB host" "${prev_db_host:-${DB_HOST:-127.0.0.1}}")"
-        sed_set ".env" "DB_HOST" "$db_host"
+        sed_set "$mode_file" "DB_HOST" "$db_host"
         db_port="$(ask "DB port" "${prev_db_port:-${DB_PORT:-3306}}")"
-        sed_set ".env" "DB_PORT" "$db_port"
+        sed_set "$mode_file" "DB_PORT" "$db_port"
         db_database="$(ask "DB database" "${prev_db_database:-${DB_DATABASE:-sso}}")"
-        sed_set ".env" "DB_DATABASE" "$db_database"
+        sed_set "$mode_file" "DB_DATABASE" "$db_database"
         db_username="$(ask "DB username" "${prev_db_username:-${DB_USERNAME:-root}}")"
-        sed_set ".env" "DB_USERNAME" "$db_username"
+        sed_set "$mode_file" "DB_USERNAME" "$db_username"
         db_password="$(ask_secret "DB password" "${prev_db_password:-${DB_PASSWORD:-}}")"
-        sed_set ".env" "DB_PASSWORD" "$db_password"
+        sed_set "$mode_file" "DB_PASSWORD" "$db_password"
 
         mail_mailer="$(get_env_default MAIL_MAILER "$example_file")"
         mail_port="$(get_env_default MAIL_PORT "$example_file")"
@@ -382,11 +398,11 @@ configure_backend() {
 
         if [ "$mail_mailer" = "smtp" ]; then
             mail_host="$(ask "Mail host" "$default_mail_host")"
-            sed_set ".env" "MAIL_HOST" "$mail_host"
+            sed_set "$mode_file" "MAIL_HOST" "$mail_host"
             mail_username="$(ask "Mail username" "$default_mail_username")"
-            sed_set ".env" "MAIL_USERNAME" "$mail_username"
+            sed_set "$mode_file" "MAIL_USERNAME" "$mail_username"
             mail_password="$(ask_secret "Mail password" "$default_mail_password")"
-            sed_set ".env" "MAIL_PASSWORD" "$mail_password"
+            sed_set "$mode_file" "MAIL_PASSWORD" "$mail_password"
         else
             mail_host="$default_mail_host"
             mail_username="$default_mail_username"
@@ -394,11 +410,11 @@ configure_backend() {
         fi
 
         # Persist immediately so a cancelled/failed run keeps answered values.
-        sed_set ".env" "MAIL_MAILER" "$mail_mailer"
-        sed_set ".env" "MAIL_HOST" "$mail_host"
-        sed_set ".env" "MAIL_PORT" "$mail_port"
-        sed_set ".env" "MAIL_USERNAME" "$mail_username"
-        sed_set ".env" "MAIL_PASSWORD" "$mail_password"
+        sed_set "$mode_file" "MAIL_MAILER" "$mail_mailer"
+        sed_set "$mode_file" "MAIL_HOST" "$mail_host"
+        sed_set "$mode_file" "MAIL_PORT" "$mail_port"
+        sed_set "$mode_file" "MAIL_USERNAME" "$mail_username"
+        sed_set "$mode_file" "MAIL_PASSWORD" "$mail_password"
     fi
 
     jwt_issuer="$(echo "$app_url" | sed -E 's|/+$||')"
@@ -416,21 +432,21 @@ configure_backend() {
     local frontend_host frontend_origin
     frontend_host="$(echo "$frontend_url" | sed -E 's|^https?://([^/:]+).*|\1|')"
     frontend_origin="$(echo "$frontend_url" | sed -E 's|^(https?://[^/]+).*|\1|')"
-    if [ -n "$frontend_host" ] && ! grep -qE "^[[:space:]]*PASSKEY_RP_ID=" ".env"; then
-        sed_set ".env" "PASSKEY_RP_ID" "${SSO_PASSKEY_RP_ID:-$frontend_host}"
+    if [ -n "$frontend_host" ] && ! grep -qE "^[[:space:]]*PASSKEY_RP_ID=" "$mode_file"; then
+        sed_set "$mode_file" "PASSKEY_RP_ID" "${SSO_PASSKEY_RP_ID:-$frontend_host}"
     fi
-    if [ -n "$frontend_origin" ] && ! grep -qE "^[[:space:]]*PASSKEY_ALLOWED_ORIGINS=" ".env"; then
-        sed_set ".env" "PASSKEY_ALLOWED_ORIGINS" "${SSO_PASSKEY_ALLOWED_ORIGINS:-$frontend_origin}"
+    if [ -n "$frontend_origin" ] && ! grep -qE "^[[:space:]]*PASSKEY_ALLOWED_ORIGINS=" "$mode_file"; then
+        sed_set "$mode_file" "PASSKEY_ALLOWED_ORIGINS" "${SSO_PASSKEY_ALLOWED_ORIGINS:-$frontend_origin}"
     fi
 
     if [ "$DEV_MODE" = true ]; then
         mail_mailer="log"
     fi
 
-    sed_set ".env" "APP_NAME" "$app_name"
-    sed_set ".env" "APP_URL" "$app_url"
-    sed_set ".env" "FRONTEND_URL" "$frontend_url"
-    sed_set ".env" "SANCTUM_STATEFUL_DOMAINS" "$sanctum_stateful_domains"
+    sed_set "$mode_file" "APP_NAME" "$app_name"
+    sed_set "$mode_file" "APP_URL" "$app_url"
+    sed_set "$mode_file" "FRONTEND_URL" "$frontend_url"
+    sed_set "$mode_file" "SANCTUM_STATEFUL_DOMAINS" "$sanctum_stateful_domains"
     # The port of the development server. `artisan serve` reads it from
     # SERVER_PORT, so it is the default of the project and an explicit
     # BACK_PORT overrides it for a single run. In production the app runs
@@ -439,28 +455,25 @@ configure_backend() {
     #
     # The port is written where the server reads it: the file of the mode
     # (`back/.env.development`) decides the port of the backend, and the
-    # generic file (`back/.env`) is the fallback. Writing it in the generic
-    # file when a file of the mode exists would leave the port of the
-    # server unchanged, which reads as a broken setup.
+    # generic file (`back/.env`) is never a source. Writing it in the generic
+    # file would leave the port of the server unchanged, which reads as a
+    # broken setup.
     if [ "$DEV_MODE" = true ]; then
-        local server_port server_port_file=".env"
+        local server_port
         server_port="${BACK_PORT:-$(url_port "$app_url")}"
         [ -n "$server_port" ] || server_port="8000"
-        if [ -f ".env.development" ]; then
-            server_port_file=".env.development"
-        fi
-        sed_set "$server_port_file" "SERVER_PORT" "$server_port"
+        sed_set "$mode_file" "SERVER_PORT" "$server_port"
     fi
-    sed_set ".env" "DB_CONNECTION" "$db_connection"
-    sed_set ".env" "DB_HOST" "$db_host"
-    sed_set ".env" "DB_PORT" "$db_port"
-    sed_set ".env" "DB_DATABASE" "$db_database"
-    sed_set ".env" "DB_USERNAME" "$db_username"
-    sed_set ".env" "DB_PASSWORD" "$db_password"
+    sed_set "$mode_file" "DB_CONNECTION" "$db_connection"
+    sed_set "$mode_file" "DB_HOST" "$db_host"
+    sed_set "$mode_file" "DB_PORT" "$db_port"
+    sed_set "$mode_file" "DB_DATABASE" "$db_database"
+    sed_set "$mode_file" "DB_USERNAME" "$db_username"
+    sed_set "$mode_file" "DB_PASSWORD" "$db_password"
 
     local db_check
-    db_check="$(php -r '
-        $env = file_get_contents(".env");
+    db_check="$(SSO_ENV_FILE="$mode_file" php -r '
+        $env = file_get_contents(getenv("SSO_ENV_FILE"));
         $lines = explode("\n", $env);
         $vars = [];
         foreach ($lines as $line) {
@@ -504,7 +517,7 @@ configure_backend() {
             ;;
         *"Driver"*)
             log_error "$db_check_msg"
-            log_error "This script only supports mysql. Set DB_CONNECTION=mysql in .env"
+            log_error "This script only supports mysql. Set DB_CONNECTION=mysql in the file of the mode"
             exit 4
             ;;
         *)
@@ -513,13 +526,13 @@ configure_backend() {
             ;;
     esac
 
-    sed_set ".env" "MAIL_MAILER" "$mail_mailer"
-    sed_set ".env" "MAIL_HOST" "$mail_host"
-    sed_set ".env" "MAIL_PORT" "$mail_port"
-    sed_set ".env" "MAIL_USERNAME" "$mail_username"
-    sed_set ".env" "MAIL_PASSWORD" "$mail_password"
-    sed_set ".env" "MAIL_FROM_ADDRESS" "$mail_from_address"
-    sed_set ".env" "JWT_ISSUER" "$jwt_issuer"
+    sed_set "$mode_file" "MAIL_MAILER" "$mail_mailer"
+    sed_set "$mode_file" "MAIL_HOST" "$mail_host"
+    sed_set "$mode_file" "MAIL_PORT" "$mail_port"
+    sed_set "$mode_file" "MAIL_USERNAME" "$mail_username"
+    sed_set "$mode_file" "MAIL_PASSWORD" "$mail_password"
+    sed_set "$mode_file" "MAIL_FROM_ADDRESS" "$mail_from_address"
+    sed_set "$mode_file" "JWT_ISSUER" "$jwt_issuer"
 
     log_ok "Backend configured"
     cd "$SCRIPT_DIR"
@@ -530,14 +543,14 @@ generate_app_key() {
     log_info "Step $CURRENT_STEP: Generating app key..."
 
     cd "$BACK_DIR"
-    if grep -qE "^APP_KEY=.+" ".env" 2>/dev/null; then
+    if grep -qE "^APP_KEY=.+" "$mode_file" 2>/dev/null; then
         log_ok "APP_KEY already set, skipping"
     else
         php artisan key:generate --force 2>&1 || true
-        if grep -qE "^APP_KEY=base64:" ".env" 2>/dev/null; then
+        if grep -qE "^APP_KEY=base64:" "$mode_file" 2>/dev/null; then
             log_ok "APP_KEY generated"
         else
-            log_error "APP_KEY generation failed (no key in .env)"
+            log_error "APP_KEY generation failed (no key in the file of the mode)"
             exit 5
         fi
     fi
@@ -643,7 +656,7 @@ seed_db() {
     fi
 
     # shellcheck source=/dev/null
-    source ".env" 2>/dev/null || true
+    source "$mode_file" 2>/dev/null || true
     cd "$SCRIPT_DIR"
 }
 
@@ -700,7 +713,7 @@ configure_frontend() {
     fi
 
     local backend_url default_api_url
-    backend_url="$(grep -E "^APP_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "http://localhost:8000")"
+    backend_url="$(grep -E "^APP_URL=" "$BACK_DIR/$BACK_MODE_FILE" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "http://localhost:8000")"
     default_api_url="${prev_api_url:-${backend_url}/api}"
 
     local api_url
@@ -715,7 +728,7 @@ configure_frontend() {
     # written in development.
     if [ "$DEV_MODE" = true ]; then
         local frontend_url front_port
-        frontend_url="$(grep -E "^FRONTEND_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "")"
+        frontend_url="$(grep -E "^FRONTEND_URL=" "$BACK_DIR/$BACK_MODE_FILE" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "")"
         front_port="${FRONT_PORT:-$(url_port "$frontend_url")}"
         [ -n "$front_port" ] || front_port="5173"
         sed_set "$target_file" "FRONT_PORT" "$front_port"
@@ -790,8 +803,8 @@ healthcheck() {
 
     local check_result=""
 
-    check_result="$(php -r '
-        $env = file_get_contents(".env");
+    check_result="$(SSO_ENV_FILE="$BACK_MODE_FILE" php -r '
+        $env = file_get_contents(getenv("SSO_ENV_FILE"));
         $lines = explode("\n", $env);
         $vars = [];
         foreach ($lines as $line) {
@@ -832,7 +845,7 @@ healthcheck() {
     fi
 
     local app_url_val port
-    app_url_val="$(grep -E "^APP_URL=" ".env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "http://localhost:8000")"
+    app_url_val="$(grep -E "^APP_URL=" "$BACK_MODE_FILE" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "http://localhost:8000")"
     port="$(echo "$app_url_val" | sed -E 's|^https?://[^:]+:?([0-9]+).*|\1|')"
     if [ "$port" = "$app_url_val" ] || [ -z "$port" ]; then
         if echo "$app_url_val" | grep -q "^https:"; then port=443; else port=80; fi
@@ -876,9 +889,9 @@ print_summary() {
     echo ""
 
     echo "  Configuration"
-    echo "    APP_URL:        $(grep -E "^APP_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "N/A")"
-    echo "    FRONTEND_URL:   $(grep -E "^FRONTEND_URL=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "N/A")"
-    echo "    DB:             $(grep -E "^DB_CONNECTION=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- || echo "N/A") @ $(grep -E "^DB_HOST=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- || echo "N/A"):$(grep -E "^DB_PORT=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- || echo "N/A")/$(grep -E "^DB_DATABASE=" "$BACK_DIR/.env" 2>/dev/null | cut -d= -f2- || echo "N/A")"
+    echo "    APP_URL:        $(grep -E "^APP_URL=" "$BACK_DIR/$BACK_MODE_FILE" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "N/A")"
+    echo "    FRONTEND_URL:   $(grep -E "^FRONTEND_URL=" "$BACK_DIR/$BACK_MODE_FILE" 2>/dev/null | cut -d= -f2- | tr -d '"' || echo "N/A")"
+    echo "    DB:             $(grep -E "^DB_CONNECTION=" "$BACK_DIR/$BACK_MODE_FILE" 2>/dev/null | cut -d= -f2- || echo "N/A") @ $(grep -E "^DB_HOST=" "$BACK_DIR/$BACK_MODE_FILE" 2>/dev/null | cut -d= -f2- || echo "N/A"):$(grep -E "^DB_PORT=" "$BACK_DIR/$BACK_MODE_FILE" 2>/dev/null | cut -d= -f2- || echo "N/A")/$(grep -E "^DB_DATABASE=" "$BACK_DIR/$BACK_MODE_FILE" 2>/dev/null | cut -d= -f2- || echo "N/A")"
     echo "    Hosting:        $HOSTING_ENV"
     echo ""
 

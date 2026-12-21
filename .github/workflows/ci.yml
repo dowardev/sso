@@ -329,13 +329,15 @@ jobs:
       - name: Prepare testing environment
         working-directory: back
         run: |
-          cp .env.testing.example .env
-          echo "APP_KEY=" >> .env
+          # One file per mode decides: the job runs in the mode `testing`, so
+          # the file of that mode is the one that is prepared.
+          cp .env.testing.example .env.testing
+          echo "APP_KEY=" >> .env.testing
           composer install --prefer-dist --no-progress --no-interaction
-          php artisan key:generate --force
+          php artisan key:generate --force --env=testing
           mkdir -p keys
-          php artisan jwt:generate-keys || echo "jwt:generate-keys did not complete (keys may already exist)"
-          php artisan config:clear
+          php artisan jwt:generate-keys --env=testing || echo "jwt:generate-keys did not complete (keys may already exist)"
+          php artisan config:clear --env=testing
 
       - name: Run Laravel tests
         working-directory: back
@@ -441,14 +443,16 @@ jobs:
       - name: Prepare a fresh backend
         working-directory: back
         run: |
-          cp .env.testing.example .env
-          echo "APP_KEY=" >> .env
-          php artisan key:generate --force
+          # One file per mode decides: the job runs in the mode `testing`, so
+          # the file of that mode is the one that is prepared.
+          cp .env.testing.example .env.testing
+          echo "APP_KEY=" >> .env.testing
+          php artisan key:generate --force --env=testing
           mkdir -p keys
-          php artisan jwt:generate-keys || echo "jwt:generate-keys did not complete (keys may already exist)"
+          php artisan jwt:generate-keys --env=testing || echo "jwt:generate-keys did not complete (keys may already exist)"
           touch /tmp/e2e.sqlite
-          php artisan migrate --force
-          php artisan config:clear
+          php artisan migrate --force --env=testing
+          php artisan config:clear --env=testing
 
       - name: Install the frontend dependencies
         working-directory: front
@@ -456,8 +460,12 @@ jobs:
 
       - name: Start the backend
         working-directory: back
+        env:
+          # The mode of the process decides the file of the mode, and the
+          # server process inherits it.
+          APP_ENV: testing
         run: |
-          nohup php artisan serve --port=8000 > /tmp/backend.log 2>&1 &
+          nohup php artisan serve --port=8000 --env=testing > /tmp/backend.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl -sf http://localhost:8000/api/setup/status > /dev/null; then
               echo "backend ready"
@@ -766,6 +774,9 @@ jobs:
             --exclude='node_modules' \
             --exclude='vendor' \
             --exclude='.env' \
+            --exclude='.env.development' \
+            --exclude='.env.production' \
+            --exclude='.env.local' \
             --exclude='storage/logs/*' \
             --exclude='storage/app/*' \
             --exclude='storage/framework/cache/*' \
@@ -778,10 +789,13 @@ jobs:
             mkdir -p $DEPLOY_PATH_BACKEND &&
             tar -xzf /tmp/backend.tar.gz -C $DEPLOY_PATH_BACKEND &&
             cd $DEPLOY_PATH_BACKEND &&
+            # One file per mode decides: a server that still has the generic
+            # file keeps its configuration in the file of the mode.
+            if [ -f .env ] && [ ! -f .env.production ]; then cp .env .env.production; fi &&
             composer install --no-dev --optimize-autoloader --no-interaction &&
-            php artisan migrate --force &&
-            php artisan config:cache &&
-            php artisan route:cache &&
+            php artisan migrate --force --env=production &&
+            php artisan config:cache --env=production &&
+            php artisan route:cache --env=production &&
             rm /tmp/backend.tar.gz
           "
 
@@ -903,6 +917,9 @@ jobs:
             --exclude='node_modules' \
             --exclude='vendor' \
             --exclude='.env' \
+            --exclude='.env.development' \
+            --exclude='.env.production' \
+            --exclude='.env.local' \
             --exclude='storage/logs/*' \
             --exclude='storage/app/*' \
             --exclude='storage/framework/cache/*' \
@@ -915,10 +932,13 @@ jobs:
             mkdir -p $DEPLOY_PATH_BACKEND &&
             tar -xzf /tmp/backend-rollback.tar.gz -C $DEPLOY_PATH_BACKEND &&
             cd $DEPLOY_PATH_BACKEND &&
+            # One file per mode decides: a server that still has the generic
+            # file keeps its configuration in the file of the mode.
+            if [ -f .env ] && [ ! -f .env.production ]; then cp .env .env.production; fi &&
             composer install --no-dev --optimize-autoloader --no-interaction &&
-            php artisan migrate --force &&
-            php artisan config:cache &&
-            php artisan route:cache &&
+            php artisan migrate --force --env=production &&
+            php artisan config:cache --env=production &&
+            php artisan route:cache --env=production &&
             rm /tmp/backend-rollback.tar.gz
           "
 
