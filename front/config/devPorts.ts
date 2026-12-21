@@ -32,6 +32,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { backendEnvMode, ignoredEnvFiles, modeEnvFile } from './envMode';
+
 export const DEFAULT_FRONT_PORT = 5173;
 export const DEFAULT_BACK_PORT = 8000;
 
@@ -188,9 +190,7 @@ export function readEnvPortValue(params: { file: string; key: string }): number 
  * so a developer never has to guess which variant carries it.
  */
 export function frontEnvFiles(params: { dir: string; mode: string }): string[] {
-  const { dir, mode } = params;
-
-  return [join(dir, `.env.${mode}`)];
+  return [modeEnvFile(params)];
 }
 
 /**
@@ -200,13 +200,7 @@ export function frontEnvFiles(params: { dir: string; mode: string }): string[] {
  * report the value it declares and the file that value belongs in.
  */
 export function frontIgnoredEnvFiles(params: { dir: string; mode: string }): string[] {
-  const { dir, mode } = params;
-
-  return [
-    join(dir, '.env'),
-    join(dir, '.env.local'),
-    join(dir, `.env.${mode}.local`),
-  ];
+  return ignoredEnvFiles(params).map((source) => source.file);
 }
 
 /**
@@ -322,21 +316,19 @@ export function resolveFrontPortOrigin(params: {
 }
 
 /**
- * The env files of the backend, in the order the backend reads them: the file
- * of the mode decides and the generic one is the fallback.
+ * The env files of the backend, in the order the backend reads them: the
+ * file of the mode decides, and it is the only file that decides.
  *
- * The mode is `production` only when `APP_ENV=production` is exported; in
- * every other case it is `development`. This is the same rule the backend
- * applies (see `back/bootstrap/env-port.php`), so the proxy of the frontend
- * points at the port the backend really listens on: before this rule the
- * frontend followed the generic file and the backend followed the file of the
- * mode, and the two never met.
+ * The mode is the one the backend console reads: the process environment
+ * names it (`APP_ENV`) and the default is the mode of the development. This
+ * is the same rule the backend applies (see `back/bootstrap/env-mode.php`),
+ * so the proxy of the frontend points at the port of the backend that really
+ * listens: the generic file of the backend is not a source anymore.
  */
 export function backendEnvFiles(params: { dir: string; appEnv?: string }): string[] {
   const { dir, appEnv } = params;
-  const mode = appEnv === 'production' ? 'production' : 'development';
 
-  return [join(dir, `.env.${mode}`), join(dir, '.env')];
+  return [join(dir, `.env.${backendEnvMode({ appEnv })}`)];
 }
 
 /**

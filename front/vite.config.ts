@@ -3,9 +3,10 @@
 import legacy from '@vitejs/plugin-legacy';
 import vue from '@vitejs/plugin-vue';
 import path from 'path';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import type { UserConfigEnv } from 'vite';
 import { frontPortEnv, resolveDevPorts } from './config/devPorts';
+import { CLIENT_ENV_PREFIX, modeEnvReport, resolveModeEnv } from './config/envMode';
 
 // https://vitejs.dev/config/
 export default defineConfig((env) => {
@@ -17,14 +18,40 @@ export default defineConfig((env) => {
   const frontDir =
     (env as UserConfigEnv & { frontDir?: string }).frontDir ?? path.resolve(__dirname);
 
-  // Vite only exposes the variables of the env files that carry the VITE_
-  // prefix, so the ports are read explicitly. The env files of the project
-  // are the default and the shell overrides them for a single run.
+  // The env of the mode of the frontend. The file of the mode decides and
+  // the shell wins over it. The generic file and the local variants are read
+  // only to report the declarations they hold: those are ignored, and the
+  // report names the file of the mode where each one belongs.
   //
   // The env files are the ones of this package, not the ones of the working
   // directory: the Ionic CLI starts Vite from the package, and a run started
   // from another directory has to read the same files.
-  const fileEnv = loadEnv(mode, path.resolve(__dirname), '');
+  const modeEnv = resolveModeEnv({ dir: frontDir, mode, shell: process.env });
+
+  // The variables that reach the application are published by this
+  // configuration, not by Vite. Vite loads the generic file and the local
+  // variants on its own, and under this model they are not sources: a
+  // declaration of one of them never reaches the application.
+  const define: Record<string, string> = {};
+
+  for (const [name, value] of Object.entries(modeEnv.client)) {
+    define[`import.meta.env.${name}`] = JSON.stringify(value);
+  }
+
+  for (const entry of modeEnv.ignored) {
+    if (entry.name.startsWith(CLIENT_ENV_PREFIX)) {
+      define[`import.meta.env.${entry.name}`] = 'undefined';
+    }
+  }
+
+  // The report of the ignored declarations. It is a report of the run, so it
+  // is not printed by the test runner.
+  if (!process.env.VITEST) {
+    for (const line of modeEnvReport({ modeEnv })) {
+      console.warn(line);
+    }
+  }
+
   const devPorts = resolveDevPorts({
     shell: process.env,
     // The port of the frontend comes from the env files of the mode. The
@@ -54,6 +81,10 @@ export default defineConfig((env) => {
 
   return {
     plugins: [vue(), legacy()],
+    define,
+    // The prefix of the variables that reach the application: it is the
+    // prefix the resolver of the env of the mode publishes.
+    envPrefix: CLIENT_ENV_PREFIX,
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
@@ -77,7 +108,7 @@ export default defineConfig((env) => {
           // always reaches the backend of this run.
           target:
             process.env.VITE_PROXY_TARGET ??
-            fileEnv.VITE_PROXY_TARGET ??
+            modeEnv.client['VITE_PROXY_TARGET'] ??
             `http://localhost:${devPorts.back}`,
           changeOrigin: true,
         },
