@@ -386,7 +386,10 @@ The backend reads exactly ONE env file: the file of the mode.
 The generic file `back/.env` and the local variants (`back/.env.local`,
 `back/.env.<mode>.local`) are never a source: they are read only to report
 the declarations they hold, and the report names the file of the mode where
-each one belongs.
+each one belongs. The one exception is a missing file of the mode: when it
+does not exist and the generic file does, the generic file decides so a
+server that still carries it keeps serving, and the report names the
+fallback.
 
 The mode is resolved before any file is read: the command line
 (`--env=<mode>`), then `APP_ENV` in the environment of the process, then the

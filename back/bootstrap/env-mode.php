@@ -10,6 +10,10 @@
 | only to REPORT the declarations they hold: those are ignored, and the report
 | names the file of the mode where each one belongs.
 |
+| The one exception is a missing file of the mode: when it does not exist and
+| the generic file does, the generic file decides, so a server that still
+| carries it keeps serving. The report names the fallback.
+|
 | The mode is named by the command line (`--env=<mode>`), by the process
 | environment (`APP_ENV`) or by the channel of the mode (`SSO_ENV_MODE`). An
 | `APP_ENV` written inside a file never selects the mode: this file runs
@@ -333,7 +337,8 @@ if (! function_exists('sso_env_ignored_declarations')) {
     function sso_env_ignored_declarations(string $mode, array $options = []): array
     {
         $files = sso_env_files($mode, $options);
-        $effective = array_keys(sso_env_declarations($files['mode']));
+        $effectiveFile = $options['effective'] ?? $files['mode'];
+        $effective = array_keys(sso_env_declarations($effectiveFile));
 
         $sources = [['label' => 'the generic file', 'file' => $files['generic']]];
 
@@ -422,12 +427,23 @@ if (! function_exists('sso_apply_env_mode')) {
      * the tests.
      *
      * @param  array<string, mixed>  $options
-     * @return array{mode: string, file: string, ignored: array<int, array{name: string, declared_in: string, belongs_in: string}>}
+     * @return array{mode: string, file: string, mode_file: string, fallback: bool, ignored: array<int, array{name: string, declared_in: string, belongs_in: string}>}
      */
     function sso_apply_env_mode(array $options = []): array
     {
         $mode = sso_env_mode($options);
         $files = sso_env_files($mode, $options);
+        $modeFile = $files['mode'];
+        $file = $modeFile;
+        $fallback = false;
+
+        if (! is_file($modeFile) && is_file($files['generic'])) {
+            // The file of the mode is missing and the generic file exists: the
+            // generic file decides so a server that still carries it keeps
+            // serving. The report names the fallback.
+            $file = $files['generic'];
+            $fallback = true;
+        }
 
         if ($options['publish'] ?? true) {
             $channel = sso_env_mode_channel();
@@ -439,8 +455,10 @@ if (! function_exists('sso_apply_env_mode')) {
 
         return [
             'mode' => $mode,
-            'file' => $files['mode'],
-            'ignored' => sso_env_ignored_declarations($mode, $options),
+            'file' => $file,
+            'mode_file' => $modeFile,
+            'fallback' => $fallback,
+            'ignored' => sso_env_ignored_declarations($mode, array_merge($options, ['effective' => $file])),
         ];
     }
 }

@@ -100,19 +100,24 @@ if (
 // `back/.env.testing`) is the ONLY file that decides. The generic file
 // (`back/.env`) and the local variants are read only to report what they
 // hold, and the report names the file of the mode where each declaration
-// belongs. See bootstrap/env-mode.php for the whole model.
+// belongs. The one exception is a missing file of the mode: the generic file
+// decides then, so a server that still carries it keeps serving. See
+// bootstrap/env-mode.php for the whole model.
 $envMode = sso_apply_env_mode();
 
-if (! is_file($envMode['file'])) {
+if (! is_file($envMode['mode_file'])) {
     fwrite(STDERR, sprintf(
-        "backend-env: the env file of the mode %s does not exist (%s). Copy %s to %s and declare the variables there.\n",
+        "backend-env: the env file of the mode %s does not exist (%s). %s\n",
         $envMode['mode'],
-        $envMode['file'],
-        $envMode['file'].'.example',
-        $envMode['file']
+        $envMode['mode_file'],
+        $envMode['fallback']
+            ? sprintf('The generic file (%s) decides until it does.', $envMode['file'])
+            : sprintf(
+                'Copy %s to %s and declare the variables there.',
+                $envMode['mode_file'].'.example',
+                $envMode['mode_file']
+            )
     ));
-
-    exit(1);
 }
 
 $app->loadEnvironmentFrom(basename($envMode['file']));

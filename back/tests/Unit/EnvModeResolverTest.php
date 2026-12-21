@@ -153,6 +153,47 @@ class EnvModeResolverTest extends TestCase
         $this->assertSame([], $ignored);
     }
 
+    public function test_the_file_of_the_mode_decides_when_it_exists(): void
+    {
+        $options = $this->files();
+
+        $result = sso_apply_env_mode([
+            'argv' => ['artisan'],
+            'appEnv' => null,
+            'channel' => null,
+            'sapi' => 'cli',
+            'publish' => false,
+            'files' => $options['files'],
+        ]);
+
+        $this->assertFalse($result['fallback']);
+        $this->assertSame($options['files']['mode'], $result['file']);
+        $this->assertSame($options['files']['mode'], $result['mode_file']);
+    }
+
+    public function test_the_generic_file_decides_when_the_file_of_the_mode_is_missing(): void
+    {
+        $generic = $this->writeEnvFile('generic', "APP_KEY=base64:generic\n");
+        $missing = $this->workspace.'/missing-mode-file';
+
+        $result = sso_apply_env_mode([
+            'argv' => ['artisan'],
+            'appEnv' => null,
+            'channel' => null,
+            'sapi' => 'cli',
+            'publish' => false,
+            'files' => [
+                'mode' => $missing,
+                'generic' => $generic,
+                'local' => [],
+            ],
+        ]);
+
+        $this->assertTrue($result['fallback']);
+        $this->assertSame($generic, $result['file']);
+        $this->assertSame($missing, $result['mode_file']);
+    }
+
     public function test_the_local_variants_are_reported_as_ignored(): void
     {
         $this->modeContents = "APP_KEY=base64:mode\n";

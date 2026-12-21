@@ -49,4 +49,18 @@ describe('the setup script', () => {
     expect(script).toContain('SSO_ENV_MODE="production"');
     expect(script).toContain('export SSO_ENV_MODE');
   });
+
+  it('names the mode in the artisan commands that change the state', () => {
+    expect(script).toContain('php artisan key:generate --force --env="$SSO_ENV_MODE"');
+    expect(script).toContain('php artisan jwt:generate-keys --force --env="$SSO_ENV_MODE"');
+    expect(script).toContain('php artisan migrate --force --env="$SSO_ENV_MODE"');
+    expect(script).toContain('php artisan db:seed --class=RoleSeeder --force --env="$SSO_ENV_MODE"');
+    expect(script).toContain('php artisan db:seed --class=SettingSeeder --force --env="$SSO_ENV_MODE"');
+  });
+
+  it('reads the file of the mode outside the function that configures it', () => {
+    expect(script).toContain('grep -qE "^APP_KEY=.+" "$BACK_MODE_FILE"');
+    expect(script).toContain('grep -qE "^APP_KEY=base64:" "$BACK_MODE_FILE"');
+    expect(script).toContain('source "$BACK_MODE_FILE"');
+  });
 });

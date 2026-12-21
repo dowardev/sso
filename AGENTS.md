@@ -120,7 +120,9 @@ the artisan commands with `--env=testing`.
   `loadEnvironmentFrom`. The generic file `back/.env` and the local variants
   (`back/.env.local`, `back/.env.<mode>.local`) are never a source: they are
   read only to report the declarations they hold, and the report (on STDERR
-  in the CLI) names the file of the mode where each one belongs. The
+  in the CLI) names the file of the mode where each one belongs. A missing
+  file of the mode is the one exception: the generic file decides then, so
+  a server that still carries it keeps serving. The
   frontend reads exactly one env file too: `front/.env.development` in
   development and `front/.env.production` in production. Vite loads the
   generic file and the local variants on its own, so the project publishes

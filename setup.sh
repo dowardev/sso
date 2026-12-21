@@ -551,11 +551,11 @@ generate_app_key() {
     log_info "Step $CURRENT_STEP: Generating app key..."
 
     cd "$BACK_DIR"
-    if grep -qE "^APP_KEY=.+" "$mode_file" 2>/dev/null; then
+    if grep -qE "^APP_KEY=.+" "$BACK_MODE_FILE" 2>/dev/null; then
         log_ok "APP_KEY already set, skipping"
     else
-        php artisan key:generate --force 2>&1 || true
-        if grep -qE "^APP_KEY=base64:" "$mode_file" 2>/dev/null; then
+        php artisan key:generate --force --env="$SSO_ENV_MODE" 2>&1 || true
+        if grep -qE "^APP_KEY=base64:" "$BACK_MODE_FILE" 2>/dev/null; then
             log_ok "APP_KEY generated"
         else
             log_error "APP_KEY generation failed (no key in the file of the mode)"
@@ -581,12 +581,12 @@ generate_jwt_keys() {
             cp keys/public.pem "keys/backup/$ts/" 2>/dev/null || true
             log_warn "Existing keys backed up to keys/backup/$ts/"
             log_warn "Refresh tokens issued with the old keys will be invalidated!"
-            php artisan jwt:generate-keys --force
+            php artisan jwt:generate-keys --force --env="$SSO_ENV_MODE"
         else
             log_info "Keeping existing JWT keys"
         fi
     else
-        php artisan jwt:generate-keys --force
+        php artisan jwt:generate-keys --force --env="$SSO_ENV_MODE"
     fi
 
     chmod 600 keys/private.pem 2>/dev/null || true
@@ -600,7 +600,7 @@ migrate_db() {
     log_info "Step $CURRENT_STEP: Running database migrations..."
 
     cd "$BACK_DIR"
-    php artisan migrate --force || { log_error "Migration failed"; exit 5; }
+    php artisan migrate --force --env="$SSO_ENV_MODE" || { log_error "Migration failed"; exit 5; }
     link_storage
     log_ok "Database migrated"
     cd "$SCRIPT_DIR"
@@ -635,15 +635,15 @@ seed_db() {
     cd "$BACK_DIR"
 
     local user_count=0
-    user_count="$(php artisan tinker --execute="echo App\\Models\\User::count();" 2>/dev/null || echo "0")"
+    user_count="$(php artisan tinker --execute="echo App\\Models\\User::count();" --env="$SSO_ENV_MODE" 2>/dev/null || echo "0")"
     user_count="$(echo "$user_count" | tail -1 | tr -cd '0-9')"
     user_count="${user_count:-0}"
 
     if [ "$user_count" -gt 0 ]; then
         log_info "Found $user_count existing user(s)"
         if confirm "Seed database (add roles and settings)?" "N"; then
-            php artisan db:seed --class=RoleSeeder --force
-            php artisan db:seed --class=SettingSeeder --force
+            php artisan db:seed --class=RoleSeeder --force --env="$SSO_ENV_MODE"
+            php artisan db:seed --class=SettingSeeder --force --env="$SSO_ENV_MODE"
             log_ok "Database seeded (roles + settings)"
         else
             log_info "Seeding skipped"
@@ -651,12 +651,12 @@ seed_db() {
     else
         log_info "No users found"
         if [ "$NON_INTERACTIVE" = true ]; then
-            php artisan db:seed --class=RoleSeeder --force
-            php artisan db:seed --class=SettingSeeder --force
+            php artisan db:seed --class=RoleSeeder --force --env="$SSO_ENV_MODE"
+            php artisan db:seed --class=SettingSeeder --force --env="$SSO_ENV_MODE"
             log_ok "Database seeded (roles + settings)"
         elif confirm "Seed database (add roles and settings)?" "Y"; then
-            php artisan db:seed --class=RoleSeeder --force
-            php artisan db:seed --class=SettingSeeder --force
+            php artisan db:seed --class=RoleSeeder --force --env="$SSO_ENV_MODE"
+            php artisan db:seed --class=SettingSeeder --force --env="$SSO_ENV_MODE"
             log_ok "Database seeded (roles + settings)"
         else
             log_info "Seeding skipped"
@@ -664,7 +664,7 @@ seed_db() {
     fi
 
     # shellcheck source=/dev/null
-    source "$mode_file" 2>/dev/null || true
+    source "$BACK_MODE_FILE" 2>/dev/null || true
     cd "$SCRIPT_DIR"
 }
 
@@ -865,21 +865,21 @@ healthcheck() {
         HEALTH_RESULTS+=("WARN|JWKS endpoint unreachable (server may not be running)")
     fi
 
-    if { php artisan migrate:status --no-ansi 2>&1 || true; } | grep -q "Pending"; then
+    if { php artisan migrate:status --no-ansi --env="$SSO_ENV_MODE" 2>&1 || true; } | grep -q "Pending"; then
         HEALTH_RESULTS+=("FAIL|Pending migrations detected")
         all_ok=false
     else
         HEALTH_RESULTS+=("PASS|All migrations applied")
     fi
 
-    if { php artisan route:list --no-ansi 2>&1 || true; } | grep -q "\.well-known/jwks"; then
+    if { php artisan route:list --no-ansi --env="$SSO_ENV_MODE" 2>&1 || true; } | grep -q "\.well-known/jwks"; then
         HEALTH_RESULTS+=("PASS|JWKS route registered")
     else
         HEALTH_RESULTS+=("FAIL|JWKS route not registered")
         all_ok=false
     fi
 
-    if php artisan config:clear 2>&1; then
+    if php artisan config:clear --env="$SSO_ENV_MODE" 2>&1; then
         HEALTH_RESULTS+=("PASS|Config cache cleared")
     else
         HEALTH_RESULTS+=("WARN|Config cache could not be cleared")
