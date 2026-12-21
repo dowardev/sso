@@ -3,32 +3,35 @@
 /**
  * Resolution of the port of the backend (SERVER_PORT).
  *
- * The backend has two profiles: development (`back/.env.development`) and
- * production (`back/.env.production`). The profile is `production` when the
- * command line names the production file (`--env=production`) or when
- * `APP_ENV=production` is exported; in every other case it is `development`.
- *
- * The profile is read from the environment of the PROCESS only: an `APP_ENV`
- * declared inside an env file never selects it. The frontend applies the
- * same rule, so the proxy and the backend choose the same file.
+ * The port comes from the file of the mode: `back/.env.development`,
+ * `back/.env.production`, `back/.env.testing`, whatever mode the process
+ * resolved. The mode is resolved by `env-mode.php`, the single source of
+ * truth: the command line names it (`--env=<mode>`), the process environment
+ * exports it (`APP_ENV`) or the channel of the mode carries it
+ * (`SSO_ENV_MODE`).
  *
  * The precedence, from the strongest to the weakest:
  *
  *   1. The `--port` option of `artisan serve`: an explicit request wins.
  *   2. `SERVER_PORT` in the environment of the process: the shell of the developer.
  *   3. `SERVER_PORT` in the env file of the mode: the file of the mode decides.
- *   4. `SERVER_PORT` in `back/.env`: the generic file, the fallback.
- *   5. 8000: the default of Laravel.
+ *   4. 8000: the default of Laravel.
+ *
+ * The generic file (`back/.env`) is not in the chain: under this model it is
+ * read only to report the declarations that do not apply.
  *
  * A value that is not a port is ignored: an invalid declaration never decides
  * anything, and the next source of the precedence is consulted. The origin of
  * the value is reported, so a port that was ignored is visible.
  *
  * This file runs BEFORE Laravel loads any env file (see bootstrap/app.php), so
- * the value it resolves is already in the environment when Laravel loads
- * `back/.env`. Laravel does not overwrite a variable that is already set, so
- * the port of the file of the mode survives the generic file.
+ * the value it resolves is already in the environment when Laravel loads the
+ * file of the mode. Laravel does not overwrite a variable that is already set,
+ * so the port of the file of the mode survives.
  */
+
+require_once __DIR__.'/env-mode.php';
+
 if (! function_exists('sso_env_port_value')) {
     /**
      * Read a variable of the environment of the process.
@@ -100,44 +103,36 @@ if (! function_exists('sso_env_port_process_app_env')) {
 
 if (! function_exists('sso_env_port_mode')) {
     /**
-     * The profile of the backend: `production` or `development`.
+     * The mode of the backend: the name of the env file that decides.
      *
-     * The profile is `production` when the command line names the production
-     * file (`--env=production`) or when the process environment exports
-     * `APP_ENV=production`. Every other case is the development profile.
+     * The mode is resolved by the resolver of the mode, the single source of
+     * truth: the command line wins over the process environment, and the
+     * process environment wins over the channel of the mode.
      *
      * @param  array<int, string>  $argv
      */
     function sso_env_port_mode(?string $appEnv = null, array $argv = []): string
     {
-        $option = sso_env_port_env_option($argv);
+        $options = ['argv' => $argv];
 
-        if ($option !== null) {
-            return $option === 'production' ? 'production' : 'development';
+        if ($appEnv !== null) {
+            $options['appEnv'] = $appEnv;
         }
 
-        $appEnv ??= sso_env_port_process_app_env();
-
-        return $appEnv === 'production' ? 'production' : 'development';
+        return sso_env_mode($options);
     }
 }
 
 if (! function_exists('sso_env_port_mode_file')) {
     /**
-     * The env file of the mode: the file that decides the port. The `--env`
-     * option names the file Laravel loads, so it decides; without it, the
-     * profile decides.
+     * The env file of the mode: the file that decides the port. It is the
+     * file that the resolver of the mode chose, so the port and the rest of
+     * the configuration always come from the same file.
      *
      * @param  array<int, string>  $argv
      */
     function sso_env_port_mode_file(array $argv = []): string
     {
-        $option = sso_env_port_env_option($argv);
-
-        if ($option !== null) {
-            return sso_env_port_file($option);
-        }
-
         return sso_env_port_file(sso_env_port_mode(null, $argv));
     }
 }
@@ -154,8 +149,8 @@ if (! function_exists('sso_env_port_file')) {
 
 if (! function_exists('sso_env_port_generic_file')) {
     /**
-     * The generic env file of the backend: the fallback of the file of the
-     * mode, and the file Laravel reads when there is no file of the mode.
+     * The generic env file of the backend: the file that is reported, never a
+     * source of configuration.
      */
     function sso_env_port_generic_file(): string
     {
@@ -173,16 +168,7 @@ if (! function_exists('sso_env_port_strip_comment')) {
      */
     function sso_env_port_strip_comment(string $value): string
     {
-        $value = trim($value);
-
-        if ($value !== '' && ($value[0] === '"' || $value[0] === "'")) {
-            $quote = $value[0];
-            $end = strpos($value, $quote, 1);
-
-            return $end === false ? $value : substr($value, 1, $end - 1);
-        }
-
-        return substr($value, 0, strcspn($value, " \t#"));
+        return sso_env_strip_comment($value);
     }
 }
 
@@ -275,7 +261,7 @@ if (! function_exists('sso_resolve_env_port')) {
     /**
      * Resolve the port of the backend and the origin of the value.
      *
-     * @param  array{exported?: ?string, mode?: string, file?: string, genericFile?: string, argv?: array<int, string>}  $options
+     * @param  array{exported?: ?string, mode?: string, file?: string, argv?: array<int, string>}  $options
      * @return array{port: ?string, origin: string}
      */
     function sso_resolve_env_port(array $options = []): array
@@ -300,15 +286,6 @@ if (! function_exists('sso_resolve_env_port')) {
 
         if ($fromFile !== null) {
             return ['port' => $fromFile, 'origin' => $file];
-        }
-
-        // The generic file is the fallback: it is the file Laravel reads when
-        // there is no file of the mode.
-        $genericFile = $options['genericFile'] ?? sso_env_port_generic_file();
-        $fromGeneric = sso_env_port_from_file($genericFile);
-
-        if ($fromGeneric !== null) {
-            return ['port' => $fromGeneric, 'origin' => $genericFile];
         }
 
         return ['port' => null, 'origin' => 'the default of Laravel'];
@@ -341,7 +318,7 @@ if (! function_exists('sso_apply_env_port')) {
      * nothing and nothing is published. The option of artisan carries the
      * value, and Laravel reads it before the environment.
      *
-     * @param  array{exported?: ?string, mode?: string, file?: string, genericFile?: string, argv?: array<int, string>}  $options
+     * @param  array{exported?: ?string, mode?: string, file?: string, argv?: array<int, string>}  $options
      * @return array{port: ?string, origin: string}|null
      */
     function sso_apply_env_port(array $options = []): ?array
