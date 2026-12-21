@@ -28,7 +28,7 @@ is_mode_name() {
     '' | *[!A-Za-z0-9_-]*) return 1 ;;
   esac
 
-  case "$(printf '%s' "$1" | tr 'A-Z' 'a-z')" in
+  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
     local) return 1 ;;
   esac
 
