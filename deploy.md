@@ -217,24 +217,24 @@ cd back
 # Install dependencies
 composer install
 
-# Configure environment
-cp .env.example .env
-php artisan key:generate
+# Configure environment (the file of the mode decides)
+cp .env.production.example .env.production
+php artisan key:generate --env=production
 
 # Generate RSA keys for JWT (auto-creates keys/ if needed)
 php artisan jwt:generate-keys
 
-# Configure .env (see Deployment Configuration section)
+# Configure .env.production (see Deployment Configuration section)
 
 # Run migrations
-php artisan migrate
+php artisan migrate --env=production
 
 # Seed database (roles and settings only — first admin via setup wizard)
-php artisan db:seed --class=RoleSeeder
-php artisan db:seed --class=SettingSeeder
+php artisan db:seed --class=RoleSeeder --env=production
+php artisan db:seed --class=SettingSeeder --env=production
 
 # Start server
-php artisan serve --port=8000
+php artisan serve --port=8000 --env=production
 ```
 
 ### 2. Frontend
@@ -256,7 +256,15 @@ pnpm run dev
 
 ## Deployment Configuration
 
-### Backend (.env)
+### Backend (`back/.env.production`)
+
+The backend reads exactly ONE env file: the file of the mode. In production
+that is `back/.env.production`, and the generic file `back/.env` and the
+local variants (`back/.env.local`, `back/.env.production.local`) are never a
+source: they are read only to report the declarations they hold, and the
+report names the file of the mode where each one belongs. `back/.env.example`
+is report-only too: it names the templates of each mode and it does not
+prescribe copying a mode template into the generic file.
 
 | Variable                   | Description                      | Example                           |
 | -------------------------- | -------------------------------- | --------------------------------- |
@@ -308,16 +316,20 @@ pnpm run dev
 
 > **Note:** `SANCTUM_STATEFUL_DOMAINS` and `SESSION_DOMAIN` are **not** automatically derived. You must set `SANCTUM_STATEFUL_DOMAINS` to your frontend's host (comma-separated):
 
-### Frontend (.env)
+### Frontend (`front/.env.<mode>`)
 
-The frontend uses Vite's built-in environment file loading:
+The frontend reads exactly ONE env file: the file of the mode. Vite loads the
+generic file and the local variants on its own, so the project publishes the
+values itself: the file of the mode decides, the shell wins over it, and a
+declaration of an ignored file never reaches the application (it is
+neutralized and reported at startup).
 
-| File                       | Mode                      | Purpose                                                   |
-| -------------------------- | ------------------------- | --------------------------------------------------------- |
-| `.env.development`         | Development (`vite dev`)  | **Actual** local development variables — committed to git |
-| `.env.development.example` | Development (`vite dev`)  | Template for local development setup                      |
-| `.env.production`          | Production (`vite build`) | **Actual** production variables — **do NOT commit**       |
-| `.env.production.example`  | Production (`vite build`) | Template for production deployment                        |
+| File                           | Mode                      | Purpose                                                   |
+| ------------------------------ | ------------------------- | --------------------------------------------------------- |
+| `front/.env.development`       | Development (`vite dev`)  | **Actual** local development variables — gitignored, copy the template |
+| `front/.env.development.example` | Development (`vite dev`) | Template for local development setup                      |
+| `front/.env.production`        | Production (`vite build`) | **Actual** production variables — **do NOT commit**       |
+| `front/.env.production.example` | Production (`vite build`) | Template for production deployment                        |
 
 **Development:**
 
@@ -342,7 +354,7 @@ cp front/.env.production.example front/.env.production
 cd front && pnpm run build
 ```
 
-> **Important:** `.env.production` is gitignored. Make sure to configure it on your server before running the build.
+> **Important:** `front/.env.production` is gitignored. Make sure to configure it on your server before running the build.
 
 **Frontend variables:**
 
@@ -377,7 +389,8 @@ RewriteRule . /index.html [L]
 
 Enable HTTPS through your hosting panel (most providers offer free Let's Encrypt certificates) or configure your SSL certificate manually.
 
-After enabling SSL, update your `.env` files to use `https://`:
+After enabling SSL, update the env file of the mode of each side
+(`back/.env.production` and `front/.env.production`) to use `https://`:
 
 - `APP_URL=https://sso.example.com`
 - `VITE_API_URL=https://sso.example.com`
@@ -393,22 +406,23 @@ After enabling SSL, update your `.env` files to use `https://`:
 - [ ] Seeders executed
 - [ ] Access setup wizard at `/setup` and create first admin
 - [ ] Environment variables configured for production
+- [ ] **Backend:** `cp back/.env.production.example back/.env.production` and set the production values
 - [ ] **Frontend:** `cp front/.env.production.example front/.env.production` and set `VITE_API_URL`
-- [ ] Config cache cleared after .env changes (`php artisan config:clear`)
-- [ ] APP_KEY generated (`php artisan key:generate`)
+- [ ] Config cache cleared after the env file of the mode changes (`php artisan config:clear --env=production`)
+- [ ] APP_KEY generated (`php artisan key:generate --env=production`)
 - [ ] SSL/HTTPS enabled
 - [ ] Rewrite rules working (no 404 on refresh)
 - [ ] JWKS endpoint accessible (`GET /.well-known/jwks`)
 - [ ] Test direct login (`POST /api/login`)
 - [ ] Test OAuth2 authorization code flow
 - [ ] Access admin panel
-- [ ] Cron configured for `schedule:run` (`* * * * * cd /path/to/back && php artisan schedule:run >> /dev/null 2>&1`)
+- [ ] Cron configured for `schedule:run` (`* * * * * cd /path/to/back && php artisan schedule:run --env=production >> /dev/null 2>&1`)
 - [ ] Review application logs for errors
 
 > **Required:** The `schedule:run` cron purges expired JWT refresh tokens, DPoP nonces, and stale login attempts. Without it, the database grows unbounded. Add to crontab:
 >
 > ```bash
-> * * * * * cd /path/to/back && php artisan schedule:run >> /dev/null 2>&1
+> * * * * * cd /path/to/back && php artisan schedule:run --env=production >> /dev/null 2>&1
 > ```
 
 ---
@@ -436,7 +450,7 @@ Ensure rewrite rules are correctly configured in your `.htaccess` or server conf
 
 ### Database connection error
 
-Verify your database credentials in `back/.env`. Contact your hosting provider for the correct database host.
+Verify your database credentials in `back/.env.production`. Contact your hosting provider for the correct database host.
 
 ### Assets not loading
 
@@ -459,7 +473,7 @@ The SSO server uses dynamic CORS via `HandleDynamicCors` middleware that reads a
 1. **Registered SSO clients** — each client's `allowed_origins` field (array of origins in DB)
 2. **`config('app.frontend_url')`** — configured via `FRONTEND_URL` env var (fallback for admin panel)
 
-**Backend (.env) — REQUIRED when using separate subdomains:**
+**Backend (`back/.env.production`) — REQUIRED when using separate subdomains:**
 
 ```env
 APP_URL=https://sso.example.com       # Backend domain
@@ -470,16 +484,16 @@ This populates `app.frontend_url` which is included in the allowed origins list.
 
 **For third-party client apps**, ensure the OAuth client's `allowed_origins` field in `SsoClient` DB entry includes their frontend origin.
 
-**Frontend (.env.production):**
+**Frontend (`front/.env.production`):**
 
 ```env
 VITE_API_URL=https://sso.example.com/api
 ```
 
-After changing `.env`, run:
+After changing `back/.env.production`, run:
 
 ```bash
-php artisan config:clear
+php artisan config:clear --env=production
 ```
 
 The CORS origin list is cached with key `sso_cors_origins_{clientId}` and refreshes every 30 seconds.
@@ -512,14 +526,14 @@ When developing a native client against a **local HTTP backend**, Android additi
 
 ### Passkey registration fails with `'rp.id' cannot be used with the current origin`
 
-The WebAuthn `rp.id` must equal (or be a parent suffix of) the host of the page driving the ceremony — i.e. the **frontend** host, not the API host. On split-domain deploys the `APP_URL` fallback gets this wrong. Fix in `back/.env`:
+The WebAuthn `rp.id` must equal (or be a parent suffix of) the host of the page driving the ceremony — i.e. the **frontend** host, not the API host. On split-domain deploys the `APP_URL` fallback gets this wrong. Fix in `back/.env.production`:
 
 ```env
 PASSKEY_RP_ID=<frontend-host>                        # e.g. panel.sso.example.com
 PASSKEY_ALLOWED_ORIGINS=https://<frontend-host>      # must include the frontend origin
 ```
 
-Then `php artisan config:clear && php artisan config:cache`, and confirm the live values with `php artisan tinker --execute="echo config('passkey.rp_id').PHP_EOL;"`. `setup.sh` derives both from `FRONTEND_URL` on fresh installs (existing values are kept). Warning: changing `rp.id` invalidates credentials registered under the old one — check `PasskeyCredential::count()` first.
+Then `php artisan config:clear --env=production && php artisan config:cache --env=production`, and confirm the live values with `php artisan tinker --env=production --execute="echo config('passkey.rp_id').PHP_EOL;"`. `setup.sh` derives both from `FRONTEND_URL` on fresh installs (existing values are kept). Warning: changing `rp.id` invalidates credentials registered under the old one — check `PasskeyCredential::count()` first.
 
 ---
 
@@ -739,8 +753,8 @@ pnpm run dev:stop              # Stop the local dev servers
 The development ports default to the ones the tools use out of the box,
 **5173** (frontend) and **8000** (backend). Each port lives in the env file
 of the mode, which the setup script writes: `FRONT_PORT` in
-`front/.env.development` and `SERVER_PORT` in `back/.env.development` (or in
-the generic `back/.env` when the file of the mode does not exist). The
+`front/.env.development` and `SERVER_PORT` in `back/.env.development`. The
+generic file is not in that chain: it is never a source of a port. The
 shell overrides that value for a single run, for the case where another
 project already holds the port:
 
@@ -765,7 +779,9 @@ CLI the port of the project before it computes the final one, and
 `front/scripts/ionic-serve.mjs` does the same for `pnpm run dev`, so a
 direct `ionic serve` and `pnpm run dev` listen on the same port. The stop
 script resolves the ports the same way, so a run started with an override is
-stopped with the same override (`FRONT_PORT=8201 pnpm run dev:stop`).
+stopped with the same override (`FRONT_PORT=8201 pnpm run dev:stop`). The
+stop script resolves the backend port from the file of the mode
+(`back/.env.development`), the same file the server reads.
 
 Both variables describe a development server, so the setup script only
 writes them in development mode. In production the API runs behind nginx and
@@ -777,7 +793,7 @@ cannot end up serving a new UI against the backend of the first one. The
 proxy of the frontend points at the port the backend really listens on, so
 the two halves of a development run always meet. When the
 frontend port changes, `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS` in
-`back/.env` have to follow it.
+`back/.env.development` have to follow it.
 
 ## License
 
