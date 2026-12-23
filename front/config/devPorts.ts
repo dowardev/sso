@@ -32,7 +32,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { backendEnvMode, ignoredEnvFiles, modeEnvFile } from './envMode';
+// The extension is part of the specifier on purpose: the hook of the Ionic
+// CLI is loaded by Node itself, and Node resolves a relative specifier of a
+// TypeScript file only when it carries the extension.
+import { backendEnvMode, ignoredEnvFiles, modeEnvFile } from './envMode.ts';
 
 export const DEFAULT_FRONT_PORT = 8100;
 export const DEFAULT_BACK_PORT = 8000;
