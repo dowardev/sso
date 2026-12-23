@@ -22,7 +22,7 @@ class SsoClientFactory extends Factory
             'client_id' => Str::random(24),
             'client_secret' => Str::random(48),
             'redirect_url' => fake()->url(),
-            'allowed_origins' => ['http://localhost:5173'],
+            'allowed_origins' => ['http://localhost:8100'],
             'grant_types' => ['authorization_code'],
             'active' => true,
         ];

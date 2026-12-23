@@ -49,8 +49,8 @@ describe('the serve:before hook of the Ionic CLI', () => {
     expect(resolveHookPort({ shell: { FRONT_PORT: '5301' }, dir: '/nonexistent' })).toBe(5301);
   });
 
-  it('resolves the default of Vite when nothing names a port', () => {
-    expect(resolveHookPort({ shell: {}, dir: '/nonexistent' })).toBe(5173);
+  it('resolves the default of Ionic when nothing names a port', () => {
+    expect(resolveHookPort({ shell: {}, dir: '/nonexistent' })).toBe(8100);
   });
 
   it('gives the port of the project to the CLI', async () => {

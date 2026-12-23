@@ -6,7 +6,7 @@ export default defineConfig({
     specPattern: 'tests/e2e/specs/**/*.cy.{js,jsx,ts,tsx}',
     videosFolder: 'tests/e2e/videos',
     screenshotsFolder: 'tests/e2e/screenshots',
-    baseUrl: process.env.CYPRESS_BASE_URL ?? 'http://localhost:5173',
+    baseUrl: process.env.CYPRESS_BASE_URL ?? 'http://localhost:8100',
     // The suite waits for real HTTP round trips: the setup of the first
     // administrator, the lookup of the authentication methods and the
     // login itself. The defaults (4s per command) are enough on a warm

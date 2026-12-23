@@ -13,7 +13,7 @@
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-DEFAULT_FRONT_PORT=5173
+DEFAULT_FRONT_PORT=8100
 DEFAULT_BACK_PORT=8000
 
 # The env file of the mode of the frontend. It is the only file that decides

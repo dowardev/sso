@@ -509,7 +509,7 @@ A Capacitor app does not load its bundle from a server: the WebView serves the a
 Consequences when registering a native client:
 
 * The client's `allowed_origins` **must** include `https://localhost`; otherwise the authorization-code exchange is rejected by CORS. The user-visible symptom is a generic "could not sign in" screen, and nothing appears in the server logs because the request never reaches the API.
-* Production should contain **only** the origins it actually serves: the published web app origin plus `https://localhost` for the native build. Development origins (`http://localhost:5173`, `http://localhost`, anything plain HTTP) do not belong in a production client.
+* Production should contain **only** the origins it actually serves: the published web app origin plus `https://localhost` for the native build. Development origins (`http://localhost:8100`, `http://localhost`, anything plain HTTP) do not belong in a production client.
 * Register the native app as its **own client**: `redirect_url` is validated by exact match and a client holds a single value, so a custom scheme such as `com.example.app://auth/callback` cannot share the row with the web callback URI.
 
 Verify the registered values with:
@@ -542,7 +542,7 @@ Then `php artisan config:clear --env=production && php artisan config:cache --en
 | Service            | Development             | Production                      |
 | ------------------ | ----------------------- | ------------------------------- |
 | SSO Backend API    | `http://localhost:8000` | `https://sso.example.com`       |
-| SSO Frontend       | `http://localhost:5173` | `https://panel.sso.example.com` |
+| SSO Frontend       | `http://localhost:8100` | `https://panel.sso.example.com` |
 | Portfolio Backend  | `http://localhost:8000` | `https://api.sso.example.com`   |
 | Portfolio Frontend | `http://localhost:5174` | `https://example.com`           |
 
@@ -742,7 +742,7 @@ php artisan migrate            # Run migrations
 php artisan db:seed            # Seed database
 
 # Frontend (from front/)
-pnpm run dev                   # Development server (port 5173)
+pnpm run dev                   # Development server (port 8100)
 pnpm run build                 # Production build (vue-tsc typecheck + Vite)
 
 # Root monorepo
@@ -751,7 +751,7 @@ pnpm run dev:stop              # Stop the local dev servers
 ```
 
 The development ports default to the ones the tools use out of the box,
-**5173** (frontend) and **8000** (backend). Each port lives in the env file
+**8100** (frontend) and **8000** (backend). Each port lives in the env file
 of the mode, which the setup script writes: `FRONT_PORT` in
 `front/.env.development` and `SERVER_PORT` in `back/.env.development`. The
 generic file is not in that chain: it is never a source of a port, with the

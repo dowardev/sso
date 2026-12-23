@@ -77,8 +77,8 @@ afterEach(() => {
 });
 
 describe('the development port resolution', () => {
-  it('falls back to the Vite and Laravel defaults when nothing says otherwise', () => {
-    expect(DEFAULT_FRONT_PORT).toBe(5173);
+  it('falls back to the Ionic and Laravel defaults when nothing says otherwise', () => {
+    expect(DEFAULT_FRONT_PORT).toBe(8100);
     expect(DEFAULT_BACK_PORT).toBe(8000);
     expect(resolveDevPorts({})).toEqual({
       front: DEFAULT_FRONT_PORT,

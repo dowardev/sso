@@ -29,7 +29,7 @@ export const FRONT_DIR = fileURLToPath(new URL('..', import.meta.url));
 
 /**
  * The port of the frontend: the shell, then the env file of the mode of the
- * frontend, then the default of Vite.
+ * frontend, then the default of Ionic.
  */
 export function resolveIonicPort(params = {}) {
   const { shell = process.env, dir = FRONT_DIR, mode = 'development' } = params;
@@ -110,7 +110,7 @@ function displayPath(params) {
  *
  * The origin is what a developer needs when the port is not the one they
  * expected: the name of the file that carries the value the server used,
- * the shell when it overrides the file, or the default of Vite when no file
+ * the shell when it overrides the file, or the default of Ionic when no file
  * declares it. The templates are the env files the frontend never reads,
  * with the port they declare when that port is not the one in use: a
  * template edited by mistake looks exactly like a working configuration
@@ -196,7 +196,7 @@ export function formatPortOrigin(params = {}) {
     return origin.display ?? origin.file ?? 'the env file of the frontend';
   }
 
-  return 'the default of Vite';
+  return 'the default of Ionic';
 }
 
 /**
@@ -268,7 +268,7 @@ export function formatShadowWarning(params = {}) {
       ? `Write FRONT_PORT=${origin.value} in ${origin.display ?? origin.file} to make that file agree with the port in use.`
       : `Write FRONT_PORT=${origin.value} in the env file of the frontend to make it agree with the port in use.`;
   } else {
-    winner = 'no env file of the frontend declares FRONT_PORT, so the default of Vite wins';
+    winner = 'no env file of the frontend declares FRONT_PORT, so the default of Ionic wins';
     advice = `Delete ${file}, or write FRONT_PORT there.`;
   }
 

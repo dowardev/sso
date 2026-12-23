@@ -17,7 +17,7 @@ Access the production frontend at: [SSO Frontend](https://sso.example.com)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                      SSO FRONTEND                                │
-│              localhost:5173 (Ionic/Vue 8)                     │
+│              localhost:8100 (Ionic/Vue 8)                     │
 │                    ├─ Admin Panel                                │
 │                    ├─ Login/Register                             │
 │                    └─ OAuth Pages                               │
@@ -169,7 +169,7 @@ pnpm run dev       # Start both frontend and backend
 
 ### Overriding the development ports
 
-The defaults are the ports Vite and Laravel use out of the box: **5173** for
+The defaults are the ports Ionic and Laravel use out of the box: **8100** for
 the frontend and **8000** for the backend.
 
 The frontend is served by the Ionic CLI (`ionic serve`), the way an Ionic
@@ -178,7 +178,8 @@ default), so the project resolves the port before the server starts: the
 `serve:before` hook of `front/ionic.config.json` gives the CLI the port of
 the project, and `front/scripts/ionic-serve.mjs` does the same for
 `pnpm run dev`. A direct `ionic serve` and `pnpm run dev` therefore listen
-on the same port, and not on the default of the CLI.
+on the same port: the default of the project, which is also the default of
+the CLI (8100).
 
 Each port has its own place to live, and the value that wins is the one
 read first:
@@ -211,7 +212,7 @@ FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 `env FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev`.
 
 The ports in these examples are example ports, not the ports of the project:
-they show ONE run for a developer whose defaults (5173 and 8000) are already
+they show ONE run for a developer whose defaults (8100 and 8000) are already
 taken by another project. The project itself keeps the defaults of the
 tools, and the file of the mode decides them.
 
@@ -223,7 +224,7 @@ tools, and the file of the mode decides them.
    the only one that decides: the generic file (`back/.env`, `front/.env`)
    and the local variants are never a source, they are read only to report
    the declarations they hold.
-4. The default of the tool, **5173** for the frontend and **8000** for the
+4. The default of the tool, **8100** for the frontend and **8000** for the
    backend, when neither the command line nor the shell nor the env file
    names a port.
 
@@ -300,7 +301,7 @@ port in use comes from, so the file that is really in charge is never a
 guess:
 
 ```text
-ionic-serve: the frontend port is 5173 (from front/.env.development)
+ionic-serve: the frontend port is 8100 (from front/.env.development)
 ```
 
 When a template declares a port that is not the one in use, the same entry
@@ -609,7 +610,7 @@ php artisan migrate                  # Run migrations
 php artisan config:clear             # Clear config cache
 
 # Frontend
-pnpm run dev                        # Development server (port 5173)
+pnpm run dev                        # Development server (port 8100)
 pnpm run build                      # Production build (vue-tsc typecheck + Vite)
 pnpm run lint                       # Lint (oxlint + ESLint)
 

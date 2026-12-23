@@ -18,7 +18,7 @@ pnpm run dev
 pnpm run dev:front  # Ionic CLI dev server (Vite under the hood)
 pnpm run dev:back  # php artisan serve --port=8000
 
-# Use other ports when the defaults are taken (defaults: 5173 / 8000)
+# Use other ports when the defaults are taken (defaults: 8100 / 8000)
 # The env file of the project carries the default of each port
 # (FRONT_PORT in front/.env.development, SERVER_PORT in back/.env.development) and
 # the shell overrides it for a single run.
@@ -111,7 +111,7 @@ the artisan commands with `--env=testing`.
 ## Key Notes
 
 - Backend runs on **port 8000** (the Laravel default)
-- Frontend dev server runs on **port 5173** (the Vite default); both ports are overridable with
+- Frontend dev server runs on **port 8100** (the default of `ionic serve`); both ports are overridable with
   `FRONT_PORT` and `BACK_PORT`. The Vite server uses `strictPort`, so a run
   whose port is taken fails instead of listening somewhere else
 - One file per mode decides, on both sides. The backend reads exactly one

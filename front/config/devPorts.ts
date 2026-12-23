@@ -1,7 +1,7 @@
 /**
  * The ports the local development servers listen on.
  *
- * The defaults are the ports Vite and Laravel use out of the box (5173 and
+ * The defaults are the ports Ionic and Laravel use out of the box (8100 and
  * 8000), so a clone works without any extra configuration and nothing has to
  * be pinned to a port this project does not own.
  *
@@ -34,7 +34,7 @@ import { join } from 'node:path';
 
 import { backendEnvMode, ignoredEnvFiles, modeEnvFile } from './envMode';
 
-export const DEFAULT_FRONT_PORT = 5173;
+export const DEFAULT_FRONT_PORT = 8100;
 export const DEFAULT_BACK_PORT = 8000;
 
 export interface DevPorts {
@@ -238,7 +238,7 @@ export function frontEnvTemplates(params: { dir: string }): string[] {
 
 /**
  * Where the port of the frontend comes from: the shell, one of the env
- * files of the frontend, or the default of Vite. It answers the question a
+ * files of the frontend, or the default of Ionic. It answers the question a
  * developer asks when the port is not the one they expected: which file
  * carries the value that the server actually used.
  */

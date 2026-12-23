@@ -40,13 +40,16 @@ return [
     |
     | Origins from which WebAuthn ceremonies are allowed (the browser origin
     | of the SPA that drives navigator.credentials). Comma-separated. Must
-    | include the frontend origin. Defaults to the API url plus the local dev
-    | SPA port (http://localhost:5173).
+    | include the frontend origin. Defaults to the API url plus the origin
+    | of the frontend of the mode (http://localhost:8100).
     |
     */
 
     'allowed_origins' => env('PASSKEY_ALLOWED_ORIGINS')
         ? array_values(array_filter(array_map('trim', explode(',', env('PASSKEY_ALLOWED_ORIGINS')))))
-        : array_values(array_unique([config('app.url', 'http://localhost:8000'), 'http://localhost:5173'])),
+        : array_values(array_unique(array_filter([
+            config('app.url', 'http://localhost:8000'),
+            config('app.frontend_url') ?: 'http://localhost:8100',
+        ]))),
 
 ];
