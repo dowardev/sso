@@ -15,7 +15,7 @@ class PasskeyOrigins
      * The origin of the frontend in development: the port the Ionic CLI uses
      * by default, which is the port the frontend of this project uses too.
      */
-    public const DEFAULT_FRONTEND_ORIGIN = 'http://localhost:8100';
+    public const DEFAULT_FRONTEND_ORIGIN = FrontendOrigin::DEFAULT_FRONTEND_ORIGIN;
 
     /**
      * The origins from which a WebAuthn ceremony is allowed.
@@ -30,6 +30,11 @@ class PasskeyOrigins
      * the development mode, which is the port the frontend listens on. A
      * frontend that declares a broken one declares nothing: the fallback
      * would point the allowlist at an origin nobody reviewed.
+     *
+     * The origin the frontend listens on is the effective one: when the shell
+     * exports a port for a single run, the port of the shell replaces the
+     * port of the declaration, so the allowlist names the origin the browser
+     * really uses. See FrontendOrigin.
      *
      * @param  string|null  $explicit  the raw value of PASSKEY_ALLOWED_ORIGINS
      * @param  string|null  $apiUrl
@@ -46,14 +51,7 @@ class PasskeyOrigins
 
         $api = OriginNormalizer::normalize($params['apiUrl'] ?? null) ?? self::DEFAULT_API_ORIGIN;
 
-        $frontendUrl = $params['frontendUrl'] ?? null;
-        $frontend = '';
-
-        if ($frontendUrl === null || trim($frontendUrl) === '') {
-            $frontend = self::DEFAULT_FRONTEND_ORIGIN;
-        } else {
-            $frontend = OriginNormalizer::normalize($frontendUrl) ?? '';
-        }
+        $frontend = FrontendOrigin::resolve($params['frontendUrl'] ?? null) ?? '';
 
         return array_values(array_unique(array_filter([$api, $frontend])));
     }

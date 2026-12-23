@@ -41,10 +41,19 @@ class CorsOrigins
             return array_values(array_unique($origins));
         });
 
-        $frontendUrl = config('app.frontend_url') ?? config('app.url');
+        $declared = config('app.frontend_url') ?? config('app.url');
+        $effective = FrontendOrigin::applyPortOverride(is_string($declared) ? $declared : null);
 
-        if (is_string($frontendUrl) && $frontendUrl !== '') {
-            $origins[] = $frontendUrl;
+        if ($effective !== null) {
+            $origins[] = $effective;
+
+            // The declared origin stays in the list: the browser-level decision
+            // and the OAuth redirect validation consume the same list, and the
+            // origin the mode declares keeps working while the origin of the
+            // run joins it.
+            if ($effective !== $declared) {
+                $origins[] = $declared;
+            }
         }
 
         return $origins;
