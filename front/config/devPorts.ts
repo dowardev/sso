@@ -35,6 +35,12 @@ import { join } from 'node:path';
 // The extension is part of the specifier on purpose: the hook of the Ionic
 // CLI is loaded by Node itself, and Node resolves a relative specifier of a
 // TypeScript file only when it carries the extension.
+//
+// The extension is necessary but NOT sufficient: Node only executes a
+// TypeScript file when it strips the types, and it does that from 22.18
+// (and from 23.6). On an older runtime the hook aborts the CLI before Vite
+// starts, so the frontend declares the runtime it needs in `engines` and the
+// test of the entry points checks that capability before loading the chain.
 import { backendEnvMode, ignoredEnvFiles, modeEnvFile } from './envMode.ts';
 
 export const DEFAULT_FRONT_PORT = 8100;

@@ -197,6 +197,7 @@ the artisan commands with `--env=testing`.
   nginx and the frontend is a static bundle: the env files carry the real
   URLs and no port
 - Backend requires **PHP 8.3+** (`back/composer.json` pins `^8.3`); the CI pipeline runs the suite on PHP 8.4
+- The frontend requires **Node 22.18 or newer**: the Ionic CLI loads the chain of the ports with Node, and Node only executes a TypeScript file when it strips the types, which it does from 22.18. `.nvmrc` holds the version a checkout uses (24, the one the CI runs) and `front/package.json` declares the minimum in `engines`
 - JWT uses RS256; keys must exist in `back/keys/` before token generation
 - Frontend build (`pnpm run build`) runs **vue-tsc** (typecheck) before the Vite build;
   lint is a separate script (`pnpm run lint` = oxlint + ESLint)
