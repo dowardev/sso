@@ -2,6 +2,8 @@
 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use App\Support\PasskeyOrigins;
+
 return [
 
     /*
@@ -43,13 +45,17 @@ return [
     | include the frontend origin. Defaults to the API url plus the origin
     | of the frontend of the mode (http://localhost:8100).
     |
+    | The origin of the frontend is validated before it enters the list: a
+    | value that is not an http(s) origin is discarded, so a broken
+    | FRONTEND_URL cannot widen the allowlist with an origin nobody
+    | reviewed.
+    |
     */
 
-    'allowed_origins' => env('PASSKEY_ALLOWED_ORIGINS')
-        ? array_values(array_filter(array_map('trim', explode(',', env('PASSKEY_ALLOWED_ORIGINS')))))
-        : array_values(array_unique(array_filter([
-            config('app.url', 'http://localhost:8000'),
-            config('app.frontend_url') ?: 'http://localhost:8100',
-        ]))),
+    'allowed_origins' => PasskeyOrigins::resolve([
+        'explicit' => env('PASSKEY_ALLOWED_ORIGINS'),
+        'apiUrl' => config('app.url'),
+        'frontendUrl' => config('app.frontend_url'),
+    ]),
 
 ];

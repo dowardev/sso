@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\PasskeyCredential;
 use App\Models\User;
+use App\Support\PasskeyOrigins;
 use App\Webauthn\PackedAttestationStatementSupportWithEdDSA;
 use Cose\Algorithm\Manager as CoseAlgorithmManager;
 use Cose\Algorithm\Signature\ECDSA\ES256;
@@ -84,11 +85,22 @@ class PasskeyService
         ]);
         $this->factory->setAttestationStatementSupportManager($attestationStatementSupportManager);
 
-        // Configure allowed origins (the browser origins driving WebAuthn)
+        // Configure allowed origins (the browser origins driving WebAuthn).
+        //
+        // The list is the one of the configuration, so the effective list of
+        // the running application is observable in a single place and the
+        // service cannot drift away from it.
         $appUrl = config('app.url', 'http://localhost:8000');
-        $allowedOrigins = config('passkey.allowed_origins', [
-            config('app.frontend_url') ?: 'http://localhost:8100',
-        ]);
+        $allowedOrigins = config('passkey.allowed_origins');
+        if (! is_array($allowedOrigins) || $allowedOrigins === []) {
+            $allowedOrigins = PasskeyOrigins::resolve([
+                'apiUrl' => $appUrl,
+                'frontendUrl' => config('app.frontend_url'),
+            ]);
+        }
+        // The second flag is NOT a wildcard: it accepts the subdomains of the
+        // allowed origins and nothing else. An origin that is not in the list
+        // is rejected by the library.
         $this->factory->setAllowedOrigins($allowedOrigins, true);
 
         // Configure relying party ID
