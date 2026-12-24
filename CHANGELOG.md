@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Dependency advisories are reported by GitHub instead of a CI job**: the `dependency_audit` job audited the committed lockfiles on every pull request, but its steps were informative (`continue-on-error`), so a red advisory lived in a log nobody reads and the backlog was invisible in the pull request list. The job is removed, and the advisories are now reported by Dependabot alerts, which GitHub renders in the Security tab per package and per severity, without opening a single pull request.
+    - `.github/workflows/ci.yml` — the `dependency_audit` job and its stage are removed. The job was never one of the required checks of the `main-protection` ruleset, so no merge gate changes.
+    - `.github/dependabot.yml` — removed in #75: the weekly version-update pull requests it opened were noise in the pull request list, and the advisory channel it claimed to provide was never the one it delivered.
+    - `dependabot_security_updates` stays disabled, so no advisory pull request is opened either. The remaining backlog is tracked in #24.
+
 - **Rate limiting is enforced outside production, so it is no longer a silent no-op**: the generic `throttle:N,M` middleware used to let every request through unless `APP_ENV` was exactly `production`, which meant the defense was absent in staging and could not be covered by a single test. It now applies in every environment except `local`, so the development loop is still uninterrupted while staging and the test suite exercise the real limiter.
     - `back/app/Http/Middleware/ThrottleRequests.php` — the bypass is now `app()->environment('local')`.
     - `back/routes/api.php` — `POST /api/refresh-token` gains `throttle:10,1`; it previously had no rate limit at all.
@@ -33,11 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `back/tests/Feature/AuthorizationCodeHashingTest.php` (new) — covers the storage, the redemption, the rejected second redemption and the rejection of a code consumed by another request.
 
 ### Added
-
-- **Dependencies are audited on every pull request, and Dependabot opens the upgrade PRs**: the repository had no dependency auditing at all, so advisories only surfaced when something broke at runtime.
-    - `.github/workflows/ci.yml` — new `dependency_audit` job runs `composer audit --locked` in `back/` and in `packages/sso-server/`, plus `pnpm audit` on the workspace root. `--locked` is what makes the step real: without it `composer audit` reads the *installed* packages, and the job runs on a fresh checkout with no install, so it never analysed the committed lockfiles. The Composer steps are informative for now (`continue-on-error`) while the advisory backlog of #24 is still open: they report the advisories without blocking the pipeline.
-    - `.github/dependabot.yml` (new) — weekly updates for the two Composer packages and the pnpm workspace, grouped so the pull requests stay reviewable.
-    - The backlog this gate exposes is tracked in #24.
 
 - **The shell scripts are linted on every pull request**: the repository had no static analysis for shell at all, so a defect in `scripts/dev-stop.sh` — the script that decides which processes get terminated — could only show up in runtime. The `frontend_test_unit` incident of this branch (exit code 143) is exactly that class of problem.
     - `.github/workflows/ci.yml` — new `shell_lint` job runs `shellcheck --shell=sh scripts/*.sh` on pull requests and release tags, and the test jobs depend on it like they already depend on the other lint jobs. The job is not listed in the `main-protection` ruleset yet, but it still gates the pull request: the test jobs are required checks, so a red `shell_lint` skips them.
