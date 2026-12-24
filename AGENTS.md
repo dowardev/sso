@@ -171,6 +171,20 @@ the artisan commands with `--env=testing`.
   backend before Laravel loads any env file), and the shell overrides it for
   a single run. The shell wins. The setup script writes the backend port in
   the file of the mode it configures
+- The origin the backend trusts for the browser follows the port of the
+  frontend: the backend derives it from `FRONTEND_URL` (the file of the mode)
+  and, when the shell exports `FRONT_PORT` for a single run, the port of the
+  shell replaces the port of the declaration — the same precedence the
+  frontend applies to its own port. The port of the command line (`--port`)
+  never leaves the frontend process, so a run that overrides the port only
+  through the command line leaves the backend trusting the declared origin:
+  export `FRONT_PORT` for that. The override reaches a local origin only,
+  because both port variables describe a development server (in production
+  the frontend is a static bundle with no port of its own). The allowlist of
+  WebAuthn names the effective origin; the CORS list keeps the declared one
+  next to it. The effective origin is the canonical one: the port that the
+  scheme already implies is not part of it, because the browser serializes
+  `http://localhost:80` as `http://localhost`
 - The proxy of the frontend points at the port the backend really listens
   on: the Vite configuration resolves the port of the backend with the same
   rules (`front/config/devPorts.ts`), and the only file it reads for it is

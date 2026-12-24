@@ -87,4 +87,44 @@ class PasskeyOriginsTest extends TestCase
 
         $this->assertContains(PasskeyOrigins::DEFAULT_API_ORIGIN, $origins);
     }
+
+    public function test_the_derived_frontend_origin_follows_the_port_of_the_shell(): void
+    {
+        $_SERVER['FRONT_PORT'] = '8101';
+        $_ENV['FRONT_PORT'] = '8101';
+        putenv('FRONT_PORT=8101');
+
+        try {
+            $origins = PasskeyOrigins::resolve([
+                'apiUrl' => 'http://localhost:8000',
+                'frontendUrl' => 'http://localhost:8100',
+            ]);
+
+            $this->assertContains('http://localhost:8101', $origins);
+            $this->assertNotContains('http://localhost:8100', $origins);
+        } finally {
+            unset($_SERVER['FRONT_PORT'], $_ENV['FRONT_PORT']);
+            putenv('FRONT_PORT');
+        }
+    }
+
+    public function test_the_explicit_list_of_the_operator_is_not_reinterpreted(): void
+    {
+        $_SERVER['FRONT_PORT'] = '8101';
+        $_ENV['FRONT_PORT'] = '8101';
+        putenv('FRONT_PORT=8101');
+
+        try {
+            $origins = PasskeyOrigins::resolve([
+                'explicit' => 'https://app.example.com',
+                'apiUrl' => 'http://localhost:8000',
+                'frontendUrl' => 'http://localhost:8100',
+            ]);
+
+            $this->assertSame(['https://app.example.com'], $origins);
+        } finally {
+            unset($_SERVER['FRONT_PORT'], $_ENV['FRONT_PORT']);
+            putenv('FRONT_PORT');
+        }
+    }
 }

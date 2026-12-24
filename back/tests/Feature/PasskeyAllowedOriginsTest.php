@@ -86,6 +86,32 @@ class PasskeyAllowedOriginsTest extends TestCase
         $this->assertSame(config('passkey.allowed_origins'), $allowedProperty->getValue($factory));
     }
 
+    public function test_the_allowlist_follows_the_port_the_shell_exports(): void
+    {
+        // The allowlist is resolved when the application boots, so the port
+        // the shell exports has to be declared before the boot that observes
+        // it: the origin of the run replaces the port of the file of the mode.
+        $this->withEnvironment([
+            'FRONTEND_URL' => 'http://localhost:8100',
+            'PASSKEY_ALLOWED_ORIGINS' => '',
+            'FRONT_PORT' => '8101',
+        ]);
+
+        $this->assertContains('http://localhost:8101', config('passkey.allowed_origins'));
+        $this->assertNotContains('http://localhost:8100', config('passkey.allowed_origins'));
+    }
+
+    public function test_without_an_exported_port_the_declared_origin_decides(): void
+    {
+        $this->withEnvironment([
+            'FRONTEND_URL' => 'http://localhost:8100',
+            'PASSKEY_ALLOWED_ORIGINS' => '',
+            'FRONT_PORT' => '',
+        ]);
+
+        $this->assertContains('http://localhost:8100', config('passkey.allowed_origins'));
+    }
+
     /**
      * Rebuild the application with the declared environment, the way a
      * checkout whose env file of the mode names an old port boots.
