@@ -127,6 +127,11 @@ class FrontendOrigin
 
     /**
      * The origin with its port replaced.
+     *
+     * The result is the canonical form of the origin: the browser serializes
+     * the port that the scheme already implies as no port at all, so an
+     * origin that keeps it would name a different origin than the one the
+     * browser sends.
      */
     private static function withPort(string $origin, string $port): string
     {
@@ -136,6 +141,6 @@ class FrontendOrigin
             return $origin;
         }
 
-        return $parts['scheme'].'://'.$parts['host'].':'.$port;
+        return OriginNormalizer::normalize($parts['scheme'].'://'.$parts['host'].':'.$port) ?? $origin;
     }
 }

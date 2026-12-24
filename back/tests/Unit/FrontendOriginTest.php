@@ -33,6 +33,22 @@ class FrontendOriginTest extends TestCase
         $this->assertSame('http://localhost:8101', FrontendOrigin::resolve('http://localhost'));
     }
 
+    public function test_the_port_the_scheme_implies_is_not_part_of_the_origin(): void
+    {
+        $this->withFrontendPort('80');
+
+        // The browser serializes http://localhost:80 as http://localhost, so
+        // the origin the backend names has to be the one the browser sends.
+        $this->assertSame('http://localhost', FrontendOrigin::resolve('http://localhost'));
+    }
+
+    public function test_the_port_https_implies_is_not_part_of_the_origin(): void
+    {
+        $this->withFrontendPort('443');
+
+        $this->assertSame('https://localhost', FrontendOrigin::resolve('https://localhost'));
+    }
+
     public function test_the_default_of_the_development_mode_follows_the_port_of_the_shell(): void
     {
         $this->withFrontendPort('8101');

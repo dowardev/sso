@@ -182,7 +182,9 @@ the artisan commands with `--env=testing`.
   because both port variables describe a development server (in production
   the frontend is a static bundle with no port of its own). The allowlist of
   WebAuthn names the effective origin; the CORS list keeps the declared one
-  next to it
+  next to it. The effective origin is the canonical one: the port that the
+  scheme already implies is not part of it, because the browser serializes
+  `http://localhost:80` as `http://localhost`
 - The proxy of the frontend points at the port the backend really listens
   on: the Vite configuration resolves the port of the backend with the same
   rules (`front/config/devPorts.ts`), and the only file it reads for it is
