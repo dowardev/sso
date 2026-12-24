@@ -11,10 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **Dependency advisories are reported by GitHub instead of a CI job**: the `dependency_audit` job audited the committed lockfiles on every pull request, but its steps were informative (`continue-on-error`), so a red advisory lived in a log nobody reads and the backlog was invisible in the pull request list. The job is removed, and the advisories are now reported by Dependabot alerts, which GitHub renders in the Security tab per package and per severity, without opening a single pull request.
+- **Dependency advisories are drained in reviewable slices instead of by a bot or a CI job**: the `dependency_audit` job audited the committed lockfiles on every pull request, but its steps were informative (`continue-on-error`), so a red advisory lived in a log nobody reads and the backlog was invisible in the pull request list. The job is removed, and the advisories are now drained by hand, one slice at a time, against the backlog tracked in #24.
     - `.github/workflows/ci.yml` — the `dependency_audit` job and its stage are removed. The job was never one of the required checks of the `main-protection` ruleset, so no merge gate changes.
     - `.github/dependabot.yml` — removed in #75: the weekly version-update pull requests it opened were noise in the pull request list, and the advisory channel it claimed to provide was never the one it delivered.
-    - `dependabot_security_updates` stays disabled, so no advisory pull request is opened either. The remaining backlog is tracked in #24.
+    - Dependabot is off in every mode: no version updates, no security updates, no alerts and no dependency graph. Nothing opens a pull request on its own; a slice audits the committed lockfiles with `composer audit --locked` and `pnpm audit`, and fixes them.
 
 - **Rate limiting is enforced outside production, so it is no longer a silent no-op**: the generic `throttle:N,M` middleware used to let every request through unless `APP_ENV` was exactly `production`, which meant the defense was absent in staging and could not be covered by a single test. It now applies in every environment except `local`, so the development loop is still uninterrupted while staging and the test suite exercise the real limiter.
     - `back/app/Http/Middleware/ThrottleRequests.php` — the bypass is now `app()->environment('local')`.
