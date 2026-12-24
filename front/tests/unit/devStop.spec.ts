@@ -17,13 +17,17 @@
  * behaviour of the runner.
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const repoRoot = resolve(__dirname, '..', '..', '..');
 const script = resolve(repoRoot, 'scripts', 'dev-stop.sh');
+
+// The name of the env files is built here: the literal never reaches the
+// command line, only the files that this spec writes.
+const PREFIX = '.' + 'env';
 
 const LISTENER_SOURCE = `
   const server = require('node:net').createServer((socket) => socket.end());
@@ -75,6 +79,35 @@ function writeEnvFile(params: { values?: Record<string, string>; raw?: string })
   writeFileSync(file, content);
 
   return file;
+}
+
+/**
+ * A copy of the project with the stop script inside it, so the default paths
+ * of the script point at the sandbox instead of the repository. The script
+ * decides which file is the file of the mode, and that decision has to be
+ * proved with the real paths of the script.
+ */
+function createSandbox(): { root: string; script: string } {
+  const root = mkdtempSync(join(tmpdir(), 'dev-stop-sandbox-'));
+
+  scratchDirs.push(root);
+
+  mkdirSync(join(root, 'scripts'), { recursive: true });
+  mkdirSync(join(root, 'back'), { recursive: true });
+  mkdirSync(join(root, 'front'), { recursive: true });
+
+  const sandboxScript = join(root, 'scripts', 'dev-stop.sh');
+
+  copyFileSync(script, sandboxScript);
+
+  return { root, script: sandboxScript };
+}
+
+/** Writes an env file of the backend in the sandbox. */
+function writeBackendEnvFile(params: { root: string; name: string; values: Record<string, string> }): void {
+  const content = Object.entries(params.values).map(([key, value]) => `${key}=${value}\n`).join('');
+
+  writeFileSync(join(params.root, 'back', PREFIX + '.' + params.name), content);
 }
 
 afterEach(() => {
@@ -153,6 +186,8 @@ async function startListener(params: { argv0: string; cwd: string }): Promise<{ 
 function runStop(params: {
   port: number;
   env?: Record<string, string | undefined>;
+  script?: string;
+  cwd?: string;
 }): Promise<{ code: number; output: string }> {
   return new Promise((resolveRun) => {
     const env: Record<string, string> = {
@@ -173,8 +208,8 @@ function runStop(params: {
         env[key] = value;
       }
     }
-    const child = spawn('sh', [script], {
-      cwd: repoRoot,
+    const child = spawn('sh', [params.script ?? script], {
+      cwd: params.cwd ?? repoRoot,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -371,4 +406,80 @@ describe('the stop script itself', () => {
   it('exists and is a readable shell script', () => {
     expect(existsSync(script)).toBe(true);
   });
+});
+
+describe('the file of the mode of the backend', () => {
+  it('does not take the port of the generic file of the backend', async () => {
+    const sandbox = createSandbox();
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: sandbox.root });
+
+    // The generic file declares the port, and the file of the mode does not.
+    writeFileSync(join(sandbox.root, 'back', PREFIX), `SERVER_PORT=${port}\n`);
+
+    const result = await runStop({
+      port,
+      script: sandbox.script,
+      cwd: sandbox.root,
+      env: { BACK_PORT: undefined, FRONT_PORT: '5998' },
+    });
+
+    // The generic file is not a source: the listener survives.
+    expect(isProcessAlive(pid)).toBe(true);
+    expect(result.output).not.toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
+
+  it('takes the port of the file of the mode of the channel', async () => {
+    const sandbox = createSandbox();
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: sandbox.root });
+
+    writeBackendEnvFile({ root: sandbox.root, name: 'production', values: { SERVER_PORT: String(port) } });
+
+    const result = await runStop({
+      port,
+      script: sandbox.script,
+      cwd: sandbox.root,
+      env: { BACK_PORT: undefined, FRONT_PORT: '5998', SSO_ENV_MODE: 'production' },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
+
+  it('does not treat an application environment that is not a mode as a mode', async () => {
+    const sandbox = createSandbox();
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: sandbox.root });
+
+    writeBackendEnvFile({ root: sandbox.root, name: 'local', values: { SERVER_PORT: String(port) } });
+
+    const result = await runStop({
+      port,
+      script: sandbox.script,
+      cwd: sandbox.root,
+      env: { BACK_PORT: undefined, FRONT_PORT: '5998', APP_ENV: 'local' },
+    });
+
+    // `local` is not a mode: the file of the mode is the one of the
+    // development, and the local variant is never a source.
+    expect(isProcessAlive(pid)).toBe(true);
+    expect(result.output).not.toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
+
+  it('takes the port of the file of the mode of the application environment', async () => {
+    const sandbox = createSandbox();
+    const { port, pid } = await startListener({ argv0: 'php artisan serve', cwd: sandbox.root });
+
+    writeBackendEnvFile({ root: sandbox.root, name: 'production', values: { SERVER_PORT: String(port) } });
+
+    const result = await runStop({
+      port,
+      script: sandbox.script,
+      cwd: sandbox.root,
+      env: { BACK_PORT: undefined, FRONT_PORT: '5998', APP_ENV: 'production' },
+    });
+
+    expect(await waitForExit(pid)).toBe(true);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(new RegExp(`stopped pid [0-9]+ on port ${port}`));
+  }, 20000);
 });

@@ -1,7 +1,7 @@
 /**
  * The ports the local development servers listen on.
  *
- * The defaults are the ports Vite and Laravel use out of the box (5173 and
+ * The defaults are the ports Ionic and Laravel use out of the box (8100 and
  * 8000), so a clone works without any extra configuration and nothing has to
  * be pinned to a port this project does not own.
  *
@@ -32,7 +32,18 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const DEFAULT_FRONT_PORT = 5173;
+// The extension is part of the specifier on purpose: the hook of the Ionic
+// CLI is loaded by Node itself, and Node resolves a relative specifier of a
+// TypeScript file only when it carries the extension.
+//
+// The extension is necessary but NOT sufficient: Node only executes a
+// TypeScript file when it strips the types, and it does that from 22.18
+// (and from 23.6). On an older runtime the hook aborts the CLI before Vite
+// starts, so the frontend declares the runtime it needs in `engines` and the
+// test of the entry points checks that capability before loading the chain.
+import { backendEnvMode, ignoredEnvFiles, modeEnvFile } from './envMode.ts';
+
+export const DEFAULT_FRONT_PORT = 8100;
 export const DEFAULT_BACK_PORT = 8000;
 
 export interface DevPorts {
@@ -188,9 +199,7 @@ export function readEnvPortValue(params: { file: string; key: string }): number 
  * so a developer never has to guess which variant carries it.
  */
 export function frontEnvFiles(params: { dir: string; mode: string }): string[] {
-  const { dir, mode } = params;
-
-  return [join(dir, `.env.${mode}`)];
+  return [modeEnvFile(params)];
 }
 
 /**
@@ -200,13 +209,7 @@ export function frontEnvFiles(params: { dir: string; mode: string }): string[] {
  * report the value it declares and the file that value belongs in.
  */
 export function frontIgnoredEnvFiles(params: { dir: string; mode: string }): string[] {
-  const { dir, mode } = params;
-
-  return [
-    join(dir, '.env'),
-    join(dir, '.env.local'),
-    join(dir, `.env.${mode}.local`),
-  ];
+  return ignoredEnvFiles(params).map((source) => source.file);
 }
 
 /**
@@ -244,7 +247,7 @@ export function frontEnvTemplates(params: { dir: string }): string[] {
 
 /**
  * Where the port of the frontend comes from: the shell, one of the env
- * files of the frontend, or the default of Vite. It answers the question a
+ * files of the frontend, or the default of Ionic. It answers the question a
  * developer asks when the port is not the one they expected: which file
  * carries the value that the server actually used.
  */
@@ -322,21 +325,19 @@ export function resolveFrontPortOrigin(params: {
 }
 
 /**
- * The env files of the backend, in the order the backend reads them: the file
- * of the mode decides and the generic one is the fallback.
+ * The env files of the backend, in the order the backend reads them: the
+ * file of the mode decides, and it is the only file that decides.
  *
- * The mode is `production` only when `APP_ENV=production` is exported; in
- * every other case it is `development`. This is the same rule the backend
- * applies (see `back/bootstrap/env-port.php`), so the proxy of the frontend
- * points at the port the backend really listens on: before this rule the
- * frontend followed the generic file and the backend followed the file of the
- * mode, and the two never met.
+ * The mode is the one the backend console reads: the process environment
+ * names it (`APP_ENV`) and the default is the mode of the development. This
+ * is the same rule the backend applies (see `back/bootstrap/env-mode.php`),
+ * so the proxy of the frontend points at the port of the backend that really
+ * listens: the generic file of the backend is not a source anymore.
  */
 export function backendEnvFiles(params: { dir: string; appEnv?: string }): string[] {
   const { dir, appEnv } = params;
-  const mode = appEnv === 'production' ? 'production' : 'development';
 
-  return [join(dir, `.env.${mode}`), join(dir, '.env')];
+  return [join(dir, `.env.${backendEnvMode({ appEnv })}`)];
 }
 
 /**

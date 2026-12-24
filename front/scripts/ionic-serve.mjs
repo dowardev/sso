@@ -6,7 +6,7 @@
  * run started with `ionic serve` would ignore `FRONT_PORT` and would land on
  * a port that the backend of this project does not know about. This wrapper
  * resolves the port with the same rules as the Vite configuration - the
- * shell, then the env file of the frontend, then the default of Vite - and
+ * shell, then the env file of the frontend, then the default of Ionic - and
  * gives that port to the CLI.
  *
  * The `serve:before` hook of `ionic.config.json` does the same for a direct

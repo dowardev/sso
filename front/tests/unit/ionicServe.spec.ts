@@ -11,7 +11,7 @@ import { buildServeArgs, resolveIonicPort } from '../../scripts/ionic-serve.mjs'
 /**
  * The Ionic CLI does not read the env files of the project, so the wrapper
  * resolves the port and hands it to the CLI. These tests pin that contract:
- * the shell, then the env file of the frontend, then the default of Vite.
+ * the shell, then the env file of the frontend, then the default of Ionic.
  */
 describe('the Ionic development server', () => {
   const scratchDirs: string[] = [];
@@ -63,10 +63,10 @@ describe('the Ionic development server', () => {
     expect(resolveIonicPort({ shell: { FRONT_PORT: '5301' }, dir })).toBe(5301);
   });
 
-  it('starts on the default of Vite when nothing names a port', () => {
+  it('starts on the default of Ionic when nothing names a port', () => {
     delete process.env.FRONT_PORT;
 
-    expect(resolveIonicPort({ shell: {}, dir: scratchDir() })).toBe(5173);
+    expect(resolveIonicPort({ shell: {}, dir: scratchDir() })).toBe(8100);
   });
 
   it('ignores an exported but empty shell value', () => {

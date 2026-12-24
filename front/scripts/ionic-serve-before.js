@@ -6,7 +6,7 @@
  * `DEFAULT_SERVER_PORT`, with no way to read it from the project. This hook
  * runs before that computation, inside the process of the CLI, so it can
  * give the CLI the port of this project: the shell, then the env file of the
- * frontend, then the default of Vite.
+ * frontend, then the default of Ionic.
  *
  * The hook is registered in `ionic.config.json`, so it also covers a direct
  * `ionic serve`, which never goes through the scripts of this repository.

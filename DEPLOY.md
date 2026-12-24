@@ -37,13 +37,24 @@ composer install --no-dev --optimize-autoloader
 
 ```bash
 cd back
-cp .env.example .env
-php artisan key:generate
+cp .env.production.example .env.production
+php artisan key:generate --env=production
 ```
 
-The `.env` file holds the secrets of the deployment. It is **never** part of
-the tarball: the deploy excludes it so a local copy never overwrites the one
-on the server.
+The `.env.production` file holds the secrets of the deployment, and it is the
+only env file the application reads on the server: the file of the mode
+decides. The generic file `back/.env` and the local variants
+(`back/.env.local`, `back/.env.production.local`) are never a source: they
+are read only to report the declarations they hold, and the report names the
+file of the mode where each one belongs. `back/.env.example` is report-only:
+it names the templates of each mode, and it does not prescribe copying a
+mode template into the generic file.
+
+The `.env.production` file is **never** part of the tarball: the tarball
+below excludes every env file (`--exclude='.env*'`), so a local copy never
+overwrites the one on the server. A server that still carries the generic
+file keeps its configuration: the deploy copies `back/.env` into
+`back/.env.production` when the file of the mode is missing.
 
 The variables that matter:
 
@@ -58,9 +69,9 @@ The variables that matter:
 
 ```bash
 cd back
-php artisan migrate --force
-php artisan config:cache
-php artisan route:cache
+php artisan migrate --force --env=production
+php artisan config:cache --env=production
+php artisan route:cache --env=production
 ```
 
 The `storage/framework/` directories are excluded from the tarball, so create
@@ -77,7 +88,7 @@ Without them Blade fails with *"Please provide a valid cache path."*
 > OAuth `client_secret` and the authorization `code` are **re-runnable**: the
 > client-secret one skips the column when it already exists, and the
 > authorization-code one skips the rows that already hold a digest. If a run
-> is interrupted, run `php artisan migrate --force` again: the code migration
+> is interrupted, run `php artisan migrate --force --env=production` again: the code migration
 > verifies at the end that no row still holds a plaintext code and **fails
 > loudly** (naming how many rows are still plaintext) instead of silently
 > losing the in-flight codes.
@@ -110,12 +121,16 @@ ssh -p <ssh-port> <user>@<host> "
   tar -xzf /tmp/sso-backend.tar.gz -C <deploy-path>/back &&
   cd <deploy-path>/back &&
   composer install --no-dev --optimize-autoloader &&
-  php artisan migrate --force &&
-  php artisan config:cache &&
-  php artisan route:cache &&
+  php artisan migrate --force --env=production &&
+  php artisan config:cache --env=production &&
+  php artisan route:cache --env=production &&
   rm /tmp/sso-backend.tar.gz
 "
 ```
+
+The exclusion of `.env*` covers every env file of the backend, so the
+configuration of the server is never overwritten: the file of the mode of
+the server (`back/.env.production`) is preserved.
 
 ---
 
@@ -130,6 +145,9 @@ adjust it:
 cd front
 cp .env.production.example .env.production
 ```
+
+The file of the mode decides, and the generic file `front/.env` and the
+local variants are never a source: they are ignored and reported.
 
 ### 2. Build for production
 
@@ -274,6 +292,6 @@ workflow → `rollback_backend` / `rollback_frontend`). Each job:
 |---------|-------|-----|
 | `Permission denied (publickey)` | The private key is not authorized on the server | Add its **public** key in the hosting panel (SSH Keys) |
 | `Please provide a valid cache path.` | The `storage/framework/` directories are missing on the server | Create them and fix the permissions (see section 2) |
-| `The stream or file "..." could not be opened` | A missing directory in the `.env` | Check that the paths of `.env` exist on the server |
+| `The stream or file "..." could not be opened` | A missing directory in the env file of the mode | Check that the paths of `back/.env.production` exist on the server |
 | `npm ERR! pnpm-lock.yaml is not up to date` | The lockfile drifted from `package.json` | Run `pnpm install` locally and commit the lockfile |
-| The deploy succeeds but the app serves the old version | The cache was not rebuilt | `php artisan config:cache && php artisan route:cache` |
+| The deploy succeeds but the app serves the old version | The cache was not rebuilt | `php artisan config:cache --env=production && php artisan route:cache --env=production` |

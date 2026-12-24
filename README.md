@@ -17,7 +17,7 @@ Access the production frontend at: [SSO Frontend](https://sso.example.com)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                      SSO FRONTEND                                │
-│              localhost:5173 (Ionic/Vue 8)                     │
+│              localhost:8100 (Ionic/Vue 8)                     │
 │                    ├─ Admin Panel                                │
 │                    ├─ Login/Register                             │
 │                    └─ OAuth Pages                               │
@@ -43,14 +43,21 @@ Access the production frontend at: [SSO Frontend](https://sso.example.com)
 The easiest way to get started is running the setup script from the repo root:
 
 ```bash
-# Development setup (uses .env.development.example)
+# Development setup (writes back/.env.development from .env.development.example)
 ./setup.sh --dev
 
 # Production setup (interactive prompts for all values)
 ./setup.sh
 ```
 
-The script handles the entire setup: dependencies, environment files, JWT keys, database migrations, seeders, and frontend configuration. See `./setup.sh --help` for all options.
+The script handles the entire setup: dependencies, the env file of the mode it
+configures, JWT keys, database migrations, seeders, and frontend
+configuration. See `./setup.sh --help` for all options.
+
+An installation that still carries the generic file keeps its configuration:
+when the file of the mode does not exist and the generic file does, the setup
+makes the generic file the file of the mode, so the `APP_KEY` and the
+database credentials of that installation survive the setup.
 
 ---
 
@@ -121,8 +128,8 @@ composer install
 # Generate RSA keys for JWT (auto-creates back/keys/ if needed)
 php artisan jwt:generate-keys
 
-# Configure environment (copy full development template)
-cp .env.development.example .env
+# Configure environment (copy full development template into the file of the mode)
+cp .env.development.example .env.development
 php artisan key:generate
 
 # Run migrations
@@ -162,7 +169,7 @@ pnpm run dev       # Start both frontend and backend
 
 ### Overriding the development ports
 
-The defaults are the ports Vite and Laravel use out of the box: **5173** for
+The defaults are the ports Ionic and Laravel use out of the box: **8100** for
 the frontend and **8000** for the backend.
 
 The frontend is served by the Ionic CLI (`ionic serve`), the way an Ionic
@@ -171,7 +178,8 @@ default), so the project resolves the port before the server starts: the
 `serve:before` hook of `front/ionic.config.json` gives the CLI the port of
 the project, and `front/scripts/ionic-serve.mjs` does the same for
 `pnpm run dev`. A direct `ionic serve` and `pnpm run dev` therefore listen
-on the same port, and not on the default of the CLI.
+on the same port: the default of the project, which is also the default of
+the CLI (8100).
 
 Each port has its own place to live, and the value that wins is the one
 read first:
@@ -204,7 +212,7 @@ FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 `env FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev`.
 
 The ports in these examples are example ports, not the ports of the project:
-they show ONE run for a developer whose defaults (5173 and 8000) are already
+they show ONE run for a developer whose defaults (8100 and 8000) are already
 taken by another project. The project itself keeps the defaults of the
 tools, and the file of the mode decides them.
 
@@ -212,10 +220,11 @@ tools, and the file of the mode decides them.
    setup script writes the port there, so the value survives every run:
    `FRONT_PORT` in `front/.env.development` (read by the Vite configuration)
    and `SERVER_PORT` in `back/.env.development` (read by the backend before
-   Laravel loads any env file) when that file exists, and in the generic
-   `back/.env` when it does not. Both sides have ONE file per mode, and the
-   generic file is the fallback, not the decider.
-4. The default of the tool, **5173** for the frontend and **8000** for the
+   Laravel loads any env file). Both sides have ONE file per mode, and it is
+   the only one that decides: the generic file (`back/.env`, `front/.env`)
+   and the local variants are never a source, they are read only to report
+   the declarations they hold.
+4. The default of the tool, **8100** for the frontend and **8000** for the
    backend, when neither the command line nor the shell nor the env file
    names a port.
 
@@ -244,18 +253,18 @@ BACK_PORT=8101 pnpm run dev:back
    the variable (`export SERVER_PORT=8101`, or `set -x SERVER_PORT 8101` in
    fish) or name the port in the command (`php artisan serve --port=8101`).
 3. The env file of the mode: `back/.env.development` in development and
-   `back/.env.production` in production. The mode is `production` when the
-   command names the production file (`php artisan serve --env=production`)
-   or when `APP_ENV=production` is exported; in every other case it is
-   `development`. The backend resolves this BEFORE Laravel loads any env
-   file (`back/bootstrap/env-port.php`), so the value of the mode file
-   survives the generic one, because Laravel does not overwrite a variable
-   that is already set. The generic `back/.env` is therefore the fallback:
-   it decides only when there is no file of the mode, or when the file of the
-   mode does not declare a port. An `APP_ENV` written inside `back/.env`
-   does not change the mode either: the mode comes from the environment of
-   the PROCESS only, and the frontend follows the same rule, so the proxy
-   and the server always choose the same file. When the backend runs with
+   `back/.env.production` in production. The mode is resolved BEFORE any
+   file is read (`back/bootstrap/env-mode.php`): the command line names it
+   (`php artisan serve --env=production`), then `APP_ENV` in the environment
+   of the process, then the channel `SSO_ENV_MODE`, and finally the default
+   of the package (`development` in the console, `production` in a web
+   request). An `APP_ENV` written inside a file never selects the mode: the
+   resolution happens before any file is read. That file of the mode is the
+   only file the application reads, so the port it declares decides; the
+   generic `back/.env` and the local variants are read only to report the
+   declarations they hold, and the report names the file of the mode where
+   each one belongs. The frontend follows the same rule, so the proxy and the
+   server always choose the same file. When the backend runs with
    `--env=production`, tell the frontend the same way
    (`APP_ENV=production pnpm run dev`), or name the port (`BACK_PORT` /
    `VITE_PROXY_TARGET`). A declaration that is not a port (an empty value, a
@@ -274,21 +283,25 @@ and the line is not printed: there is no origin to report. An explicit
 
 The proxy of the frontend points at the port the backend really listens on:
 the Vite configuration resolves the port of the backend with the same rules
-(`front/config/devPorts.ts`), the file of the mode first and the generic
-file as the fallback, so the proxy of a development run and the server of
-that run always meet. `VITE_PROXY_TARGET` remains the explicit override, and
-it wins over everything.
+(`front/config/devPorts.ts`), and the only file it reads for it is the file
+of the mode of the backend (`back/.env.development`), so the proxy of a
+development run and the server of that run always meet.
+`VITE_PROXY_TARGET` remains the explicit override, and it wins over
+everything.
 
 The env file that the frontend reads is `front/.env.development` in
-development mode, and `front/.env.production` in production mode. The
-`.env*.example` files next to them are templates: they are the seed of a
-real env file and no server ever reads them, so a change made only to a
-template changes nothing. The entry points of the frontend say where the
+development mode, and `front/.env.production` in production mode. It is the
+only file that decides: the generic file `front/.env` and the local variants
+(`front/.env.local`, `front/.env.<mode>.local`) are read only to report the
+declarations they hold, and a declaration of one of them never reaches the
+application. The `.env*.example` files next to them are templates: they are
+the seed of a real env file and no server ever reads them, so a change made
+only to a template changes nothing. The entry points of the frontend say where the
 port in use comes from, so the file that is really in charge is never a
 guess:
 
 ```text
-ionic-serve: the frontend port is 5173 (from front/.env.development)
+ionic-serve: the frontend port is 8100 (from front/.env.development)
 ```
 
 When a template declares a port that is not the one in use, the same entry
@@ -323,10 +336,11 @@ would serve a new UI against the backend of the first one.
 
 Two things follow when the frontend port changes:
 
-- `FRONTEND_URL` in `back/.env` must point to the new port, otherwise the
-  backend keeps generating links to the old one.
-- `SANCTUM_STATEFUL_DOMAINS` in `back/.env` must list the new port, otherwise
-  the API answers the browser without the stateful session cookie.
+- `FRONTEND_URL` in `back/.env.development` must point to the new port,
+  otherwise the backend keeps generating links to the old one.
+- `SANCTUM_STATEFUL_DOMAINS` in `back/.env.development` must list the new
+  port, otherwise the API answers the browser without the stateful session
+  cookie.
 
 To stop a run that is still holding the ports:
 
@@ -334,9 +348,10 @@ To stop a run that is still holding the ports:
 pnpm run dev:stop
 ```
 
-The stop script resolves the ports the same way, so it stops the servers that
-were actually started. A run started with an override is stopped with the
-same override:
+The stop script resolves the ports the same way — the backend port comes
+from `back/.env.development`, the file of the mode — so it stops the servers
+that were actually started. A run started with an override is stopped with
+the same override:
 
 ```bash
 FRONT_PORT=8201 pnpm run dev:stop
@@ -360,7 +375,37 @@ On first access, the SSO server runs a setup wizard:
 
 ## Environment Configuration
 
-### Backend (`.env`)
+### Backend (`back/.env.<mode>`)
+
+The backend reads exactly ONE env file: the file of the mode.
+
+| File                            | Mode                         | Purpose                             |
+| ------------------------------- | ---------------------------- | ----------------------------------- |
+| `back/.env.development`         | Development                  | **Actual** development variables    |
+| `back/.env.production`          | Production                   | **Actual** production variables     |
+| `back/.env.testing`             | Test suite (`composer test`) | **Actual** variables of the tests  |
+| `back/.env.development.example` | Development                  | Template                            |
+| `back/.env.production.example`  | Production                   | Template                            |
+| `back/.env.testing.example`     | Test suite                   | Template                            |
+| `back/.env.example`             | —                            | Report-only: names the mode templates |
+
+The generic file `back/.env` and the local variants (`back/.env.local`,
+`back/.env.<mode>.local`) are never a source: they are read only to report
+the declarations they hold, and the report names the file of the mode where
+each one belongs. The one exception is a missing file of the mode: when it
+does not exist and the generic file does, the generic file decides so a
+server that still carries it keeps serving, and the report names the
+fallback. The port follows the same exception: when the file of the mode does
+not exist, the generic file decides the port too, so an installation that
+still carries it keeps the port it declares.
+
+The mode is resolved before any file is read: the command line
+(`--env=<mode>`), then `APP_ENV` in the environment of the process, then the
+channel `SSO_ENV_MODE`, and finally the default of the package
+(`development` in the console, `production` in a web request). An `APP_ENV`
+written inside a file never selects the mode. `APP_ENV=local` is not a mode
+name: it is a valid value of the application environment inside the
+development file, and it keeps the relaxed throttles of the development mode.
 
 | Variable                 | Description            | Example                 |
 | ------------------------ | ---------------------- | ----------------------- |
@@ -374,18 +419,22 @@ On first access, the SSO server runs a setup wizard:
 
 > **Note:** For development, use the full template `back/.env.development.example`. For production, use `back/.env.production.example` (see [DEPLOY.md](./DEPLOY.md) for the complete variable reference).
 
-### Frontend (`.env`)
+### Frontend (`front/.env.<mode>`)
 
-Vite automatically loads the correct environment file based on the command:
+The frontend reads exactly ONE env file: the file of the mode. Vite loads the
+generic file and the local variants on its own, so the project publishes the
+values itself: the file of the mode decides, the shell wins over it, and a
+declaration of an ignored file never reaches the application (it is
+neutralized and reported at startup).
 
-| File                       | Command          | Purpose                         |
-| -------------------------- | ---------------- | ------------------------------- |
-| `.env.development`         | `pnpm run dev`   | Local development               |
-| `.env.development.example` | —                | Template for local setup        |
-| `.env.production`          | `pnpm run build` | **Actual** production variables |
-| `.env.production.example`  | —                | Template for deployment         |
+| File                             | Command          | Purpose                         |
+| -------------------------------- | ---------------- | ------------------------------- |
+| `front/.env.development`         | `pnpm run dev`   | Local development               |
+| `front/.env.development.example` | —                | Template for local setup        |
+| `front/.env.production`          | `pnpm run build` | **Actual** production variables |
+| `front/.env.production.example`  | —                | Template for deployment         |
 
-> **Note:** `.env.production` is gitignored. For production, copy `.env.production.example` and configure with your real URLs.
+> **Note:** every env file of the frontend is gitignored; only the `.example` templates are tracked. For production, copy `front/.env.production.example` and configure with your real URLs.
 
 ---
 
@@ -561,7 +610,7 @@ php artisan migrate                  # Run migrations
 php artisan config:clear             # Clear config cache
 
 # Frontend
-pnpm run dev                        # Development server (port 5173)
+pnpm run dev                        # Development server (port 8100)
 pnpm run build                      # Production build (vue-tsc typecheck + Vite)
 pnpm run lint                       # Lint (oxlint + ESLint)
 

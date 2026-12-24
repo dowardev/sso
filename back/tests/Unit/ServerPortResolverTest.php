@@ -74,14 +74,17 @@ class ServerPortResolverTest extends TestCase
         $resolved = sso_resolve_env_port([
             'exported' => null,
             'file' => $this->workspace.'/absent',
-            'genericFile' => $this->workspace.'/absent-generic',
         ]);
 
         $this->assertNull($resolved['port']);
         $this->assertSame('the default of Laravel', $resolved['origin']);
     }
 
-    public function test_the_generic_file_is_the_fallback_when_the_file_of_the_mode_has_no_port(): void
+    /**
+     * The generic file is not a source: it is read only to report the
+     * declarations that do not apply. So it never decides the port.
+     */
+    public function test_the_generic_file_never_decides_the_port(): void
     {
         $mode = $this->writeEnvFile('mode', "APP_ENV=local\n");
         $generic = $this->writeEnvFile('generic', "SERVER_PORT=8000\n");
@@ -89,11 +92,60 @@ class ServerPortResolverTest extends TestCase
         $resolved = sso_resolve_env_port([
             'exported' => null,
             'file' => $mode,
-            'genericFile' => $generic,
         ]);
 
-        $this->assertSame('8000', $resolved['port']);
+        $this->assertNull($resolved['port']);
+        $this->assertSame('the default of Laravel', $resolved['origin']);
+        $this->assertSame('8000', sso_env_port_from_file($generic));
+    }
+
+    /**
+     * The exception of the configuration: when the file of the mode does not
+     * exist and the generic file does, the generic file decides the port too,
+     * so an installation that still carries it keeps the port it declares.
+     */
+    public function test_the_generic_file_decides_the_port_when_the_file_of_the_mode_is_missing(): void
+    {
+        $generic = $this->writeEnvFile('generic', "SERVER_PORT=4100\n");
+
+        $resolved = sso_resolve_env_port([
+            'exported' => null,
+            'mode_file' => $this->workspace.'/.env.development',
+            'generic_file' => $generic,
+        ]);
+
+        $this->assertSame('4100', $resolved['port']);
         $this->assertSame($generic, $resolved['origin']);
+    }
+
+    public function test_the_file_of_the_mode_wins_over_the_generic_file(): void
+    {
+        $generic = $this->writeEnvFile('generic', "SERVER_PORT=4100\n");
+        $mode = $this->writeEnvFile('mode', "SERVER_PORT=4200\n");
+
+        $resolved = sso_resolve_env_port([
+            'exported' => null,
+            'mode_file' => $mode,
+            'generic_file' => $generic,
+        ]);
+
+        $this->assertSame('4200', $resolved['port']);
+        $this->assertSame($mode, $resolved['origin']);
+    }
+
+    public function test_the_generic_file_does_not_decide_the_port_when_the_file_of_the_mode_exists(): void
+    {
+        $generic = $this->writeEnvFile('generic', "SERVER_PORT=4100\n");
+        $mode = $this->writeEnvFile('mode', "APP_ENV=local\n");
+
+        $resolved = sso_resolve_env_port([
+            'exported' => null,
+            'mode_file' => $mode,
+            'generic_file' => $generic,
+        ]);
+
+        $this->assertNull($resolved['port']);
+        $this->assertSame('the default of Laravel', $resolved['origin']);
     }
 
     public function test_an_inline_comment_does_not_hide_the_port(): void
@@ -125,7 +177,6 @@ class ServerPortResolverTest extends TestCase
             'argv' => ['artisan', 'serve', '--port=5100'],
             'exported' => null,
             'file' => $file,
-            'genericFile' => $this->workspace.'/absent-generic',
         ]);
 
         $this->assertNull($resolved);
@@ -144,7 +195,6 @@ class ServerPortResolverTest extends TestCase
                 'argv' => ['artisan', 'serve'],
                 'exported' => null,
                 'file' => $file,
-                'genericFile' => $this->workspace.'/absent-generic',
             ]);
 
             $this->assertSame('4000', $resolved['port']);
@@ -170,24 +220,28 @@ class ServerPortResolverTest extends TestCase
         }
     }
 
-    public function test_the_mode_is_production_only_when_app_env_is_production(): void
+    public function test_the_mode_is_the_one_that_the_resolver_of_the_mode_resolves(): void
     {
         $this->assertSame('production', sso_env_port_mode('production'));
-        $this->assertSame('development', sso_env_port_mode('local'));
-        $this->assertSame('development', sso_env_port_mode('testing'));
+        $this->assertSame('testing', sso_env_port_mode('testing'));
 
         $this->withProcessAppEnv(null, function (): void {
+            // `local` is not the name of a mode: the default of the console decides.
+            $this->assertSame('development', sso_env_port_mode('local'));
             $this->assertSame('development', sso_env_port_mode(null));
         });
     }
 
-    public function test_the_env_option_of_artisan_selects_the_production_profile_and_its_file(): void
+    public function test_the_env_option_of_artisan_selects_the_mode_and_its_file(): void
     {
         $this->assertSame('production', sso_env_port_mode(null, ['artisan', 'serve', '--env=production']));
         $this->assertSame('production', sso_env_port_mode(null, ['artisan', 'serve', '--env', 'production']));
-        $this->assertSame('development', sso_env_port_mode(null, ['artisan', 'serve', '--env=staging']));
+        $this->assertSame('staging', sso_env_port_mode(null, ['artisan', 'serve', '--env=staging']));
         $this->assertSame(sso_env_port_file('production'), sso_env_port_mode_file(['artisan', 'serve', '--env=production']));
-        $this->assertSame(sso_env_port_file('development'), sso_env_port_mode_file(['artisan', 'serve']));
+
+        $this->withProcessAppEnv(null, function (): void {
+            $this->assertSame(sso_env_port_file('development'), sso_env_port_mode_file(['artisan', 'serve']));
+        });
     }
 
     public function test_the_profile_comes_from_the_process_environment_and_never_from_a_file(): void
@@ -210,13 +264,16 @@ class ServerPortResolverTest extends TestCase
     private function withProcessAppEnv(?string $value, callable $callback): void
     {
         $previous = getenv('APP_ENV');
+        $previousChannel = getenv('SSO_ENV_MODE');
 
         putenv($value === null ? 'APP_ENV' : 'APP_ENV='.$value);
+        putenv('SSO_ENV_MODE');
 
         try {
             $callback();
         } finally {
             putenv(is_string($previous) ? 'APP_ENV='.$previous : 'APP_ENV');
+            putenv(is_string($previousChannel) ? 'SSO_ENV_MODE='.$previousChannel : 'SSO_ENV_MODE');
         }
     }
 

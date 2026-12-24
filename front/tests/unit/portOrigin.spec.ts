@@ -93,7 +93,7 @@ describe('the origin of the port', () => {
     expect(origin.value).toBe('5301');
   });
 
-  it('is the default of Vite when no env file declares the port', () => {
+  it('is the default of Ionic when no env file declares the port', () => {
     const dir = fixture({ files: { '.env.development': 'VITE_API_URL=http://localhost:8000/api\n' } });
 
     const origin = resolveFrontPortOrigin({
@@ -133,13 +133,13 @@ describe('the description of the port', () => {
     expect(formatPortReport(described)).toBe('the frontend port is 5174 (from the shell (FRONT_PORT))');
   });
 
-  it('names the default of Vite when no env file carries the port', () => {
+  it('names the default of Ionic when no env file carries the port', () => {
     const dir = fixture({ files: {} });
 
     const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
 
-    expect(described.port).toBe(5173);
-    expect(formatPortReport(described)).toBe('the frontend port is 5173 (from the default of Vite)');
+    expect(described.port).toBe(8100);
+    expect(formatPortReport(described)).toBe('the frontend port is 8100 (from the default of Ionic)');
   });
 });
 
@@ -325,7 +325,7 @@ describe('the env files that do not decide the port', () => {
 
     const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
 
-    expect(described.port).toBe(5173);
+    expect(described.port).toBe(8100);
     expect(described.origin.source).toBe('default');
   });
 
@@ -334,7 +334,7 @@ describe('the env files that do not decide the port', () => {
 
     const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
 
-    expect(described.port).toBe(5173);
+    expect(described.port).toBe(8100);
     expect(described.origin.source).toBe('default');
   });
 
@@ -343,7 +343,7 @@ describe('the env files that do not decide the port', () => {
 
     const described = describeIonicPort({ shell: {}, dir, mode: 'development' });
 
-    expect(described.port).toBe(5173);
+    expect(described.port).toBe(8100);
     expect(described.origin.source).toBe('default');
   });
 

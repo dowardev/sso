@@ -18,7 +18,7 @@ pnpm run dev
 pnpm run dev:front  # Ionic CLI dev server (Vite under the hood)
 pnpm run dev:back  # php artisan serve --port=8000
 
-# Use other ports when the defaults are taken (defaults: 5173 / 8000)
+# Use other ports when the defaults are taken (defaults: 8100 / 8000)
 # The env file of the project carries the default of each port
 # (FRONT_PORT in front/.env.development, SERVER_PORT in back/.env.development) and
 # the shell overrides it for a single run.
@@ -27,7 +27,7 @@ FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 # fish does not read the VAR=value command form:
 env FRONT_PORT=8201 BACK_PORT=8101 pnpm run dev
 
-# Stop the local dev servers
+# Stop the local dev servers (the backend port comes from back/.env.development)
 pnpm run dev:stop
 
 # Build frontend (typecheck + Vite build)
@@ -60,10 +60,13 @@ SSO_DB_DATABASE=myapp ./setup.sh --non-interactive
 
 The script:
 - Detects hosting type (VPS vs shared)
-- Copies the correct `.env` template
+- Copies the template of the mode into the file of the mode
+  (`back/.env.development` in development, `back/.env.production` in
+  production), and reads and backs up that file
 - Generates APP_KEY, JWT keys
 - Runs migrations and seeders
-- Configures the frontend `.env`
+- Configures the frontend file of its mode (`front/.env.development` /
+  `front/.env.production`)
 - Validates everything with healthchecks
 
 See `.opencode/plans/2026-07-24-setup-script-design.md` for the full design spec.
@@ -73,7 +76,7 @@ See `.opencode/plans/2026-07-24-setup-script-design.md` for the full design spec
 ```bash
 cd back
 composer install
-cp .env.example .env
+cp .env.development.example .env.development
 php artisan key:generate
 php artisan jwt:generate-keys  # Creates back/keys/private.pem & public.pem
 php artisan migrate
@@ -100,26 +103,55 @@ cd front && pnpm run test:e2e
 cd front && pnpm run lint
 ```
 
+The backend suite reads `back/.env.testing`, selected by `APP_ENV=testing` in
+`back/phpunit.xml` (`force="true"`, so the mode of the tests always wins).
+The CI prepares that file (`cp .env.testing.example .env.testing`) and runs
+the artisan commands with `--env=testing`.
+
 ## Key Notes
 
 - Backend runs on **port 8000** (the Laravel default)
-- Frontend dev server runs on **port 5173** (the Vite default); both ports are overridable with
+- Frontend dev server runs on **port 8100** (the default of `ionic serve`); both ports are overridable with
   `FRONT_PORT` and `BACK_PORT`. The Vite server uses `strictPort`, so a run
   whose port is taken fails instead of listening somewhere else
+- One file per mode decides, on both sides. The backend reads exactly one
+  env file: `back/.env.development`, `back/.env.production` or
+  `back/.env.testing`, and Laravel is pointed at it with
+  `loadEnvironmentFrom`. The generic file `back/.env` and the local variants
+  (`back/.env.local`, `back/.env.<mode>.local`) are never a source: they are
+  read only to report the declarations they hold, and the report (on STDERR
+  in the CLI) names the file of the mode where each one belongs. A missing
+  file of the mode is the one exception: the generic file decides then, so
+  a server that still carries it keeps serving. The
+  frontend reads exactly one env file too: `front/.env.development` in
+  development and `front/.env.production` in production. Vite loads the
+  generic file and the local variants on its own, so the project publishes
+  the values itself: the file of the mode decides, the shell wins over it,
+  and a declaration of an ignored file never reaches the application (it is
+  neutralized and reported at startup)
+- The mode of the backend is resolved before any file is read
+  (`back/bootstrap/env-mode.php`): the command line (`--env=<mode>`), then
+  `APP_ENV` in the environment of the process, then the channel
+  `SSO_ENV_MODE`, and finally the default of the package (`development` in
+  the console, `production` in a web request). An `APP_ENV` written inside
+  a file never selects the mode. `APP_ENV=local` is not a mode name: it is a
+  valid value of the application environment inside the development file, and
+  it keeps the relaxed throttles of the development mode
 - The backend port is resolved before Laravel loads any env file
   (`back/bootstrap/env-port.php`): `--port` first (what `pnpm run dev:back`
   passes from `BACK_PORT`), then `SERVER_PORT` **in the environment of the
   process** (an exported variable; a shell variable that is not exported never
-  reaches the child process), then the env file of the mode
+  reaches the child process), then `SERVER_PORT` in the env file of the mode
   (`back/.env.development`; `back/.env.production` when the command names
   it (`php artisan serve --env=production`) or when `APP_ENV=production` is
-  exported), then the generic `back/.env` as the
-  fallback, and finally the default 8000. A declaration that is not a port
-  decides nothing and the next source is asked. The mode comes from the
-  environment of the PROCESS only, and the frontend follows the same rule,
-  so the proxy and the server choose the same file. `php artisan serve` prints
-  the port it took and the file it came from, when the port came from the
-  environment or from a file
+  exported), and finally the default 8000. The generic file is not in that
+  chain, with the same exception as the configuration: when the file of the
+  mode does not exist and the generic file does, the generic file decides the
+  port too. A declaration that is not a port decides nothing and the next
+  source is asked. The frontend follows the same rule, so the proxy and the
+  server choose the same file. `php artisan serve` prints the port it took
+  and the file it came from, when the port came from the environment or from
+  a file
 - A port given to the CLI is the strongest source, on both sides: the
   developer asked for that port in that run, so the env files and the shell
   decide nothing. With an explicit `--port` the backend resolver publishes
@@ -138,15 +170,16 @@ cd front && pnpm run lint
   configuration; `SERVER_PORT` in `back/.env.development`, read by the
   backend before Laravel loads any env file), and the shell overrides it for
   a single run. The shell wins. The setup script writes the backend port in
-  the file of the mode when it exists, and in the generic `back/.env`
-  otherwise
+  the file of the mode it configures
 - The proxy of the frontend points at the port the backend really listens
   on: the Vite configuration resolves the port of the backend with the same
-  rules (the file of the mode first, the generic file as the fallback), so
-  the proxy and the server of a development run always meet.
+  rules (`front/config/devPorts.ts`), and the only file it reads for it is
+  the file of the mode of the backend, so the proxy and the server of a
+  development run always meet.
   `VITE_PROXY_TARGET` stays the explicit override and wins over everything
 - The env file the frontend reads is `front/.env.development` (development)
-  or `front/.env.production` (production). The `.env*.example` files next to
+  or `front/.env.production` (production), and it is the only one that
+  decides. The `.env*.example` files next to
   them are templates and no server reads them: editing one alone changes
   nothing. The entry points of the frontend print the port and the file it
   comes from, and warn when a template declares a port that is not the one
@@ -164,6 +197,7 @@ cd front && pnpm run lint
   nginx and the frontend is a static bundle: the env files carry the real
   URLs and no port
 - Backend requires **PHP 8.3+** (`back/composer.json` pins `^8.3`); the CI pipeline runs the suite on PHP 8.4
+- The frontend requires **Node 22.18 or newer**: the Ionic CLI loads the chain of the ports with Node, and Node only executes a TypeScript file when it strips the types, which it does from 22.18. `.nvmrc` holds the version a checkout uses (24, the one the CI runs) and `front/package.json` declares the minimum in `engines`
 - JWT uses RS256; keys must exist in `back/keys/` before token generation
 - Frontend build (`pnpm run build`) runs **vue-tsc** (typecheck) before the Vite build;
   lint is a separate script (`pnpm run lint` = oxlint + ESLint)

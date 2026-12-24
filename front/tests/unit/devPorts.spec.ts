@@ -5,9 +5,9 @@
  * jsdom replaces TextEncoder with an implementation whose output is not a
  * Node Uint8Array, and esbuild refuses to start when that invariant breaks.
  *
- * The Vite configuration reads the env files of the project through
- * `loadEnv`, so the file is replaced here to keep the test independent of
- * the env files that happen to exist on the machine that runs it.
+ * The Vite configuration reads the env files of the project through the
+ * resolver of the env of the mode, so the tests point it at a scratch
+ * directory and never read the env files of the machine that runs them.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { UserConfig, UserConfigEnv, UserConfigFn } from 'vite';
@@ -24,17 +24,6 @@ import {
   resolveDevPorts,
   resolveFrontPort,
 } from '../../config/devPorts';
-
-const { fileEnv } = vi.hoisted(() => ({ fileEnv: { current: {} as Record<string, string> } }));
-
-vi.mock('vite', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('vite')>();
-
-  return {
-    ...actual,
-    loadEnv: () => fileEnv.current,
-  };
-});
 
 const frontRoot = resolve(__dirname, '..', '..');
 const backendRoot = resolve(frontRoot, '..', 'back');
@@ -85,12 +74,11 @@ function frontWithEnvFile(params: { name: string; content: string }): string {
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  fileEnv.current = {};
 });
 
 describe('the development port resolution', () => {
-  it('falls back to the Vite and Laravel defaults when nothing says otherwise', () => {
-    expect(DEFAULT_FRONT_PORT).toBe(5173);
+  it('falls back to the Ionic and Laravel defaults when nothing says otherwise', () => {
+    expect(DEFAULT_FRONT_PORT).toBe(8100);
     expect(DEFAULT_BACK_PORT).toBe(8000);
     expect(resolveDevPorts({})).toEqual({
       front: DEFAULT_FRONT_PORT,
@@ -134,10 +122,18 @@ describe('the precedence between the shell and the env file', () => {
     expect(resolveFrontPort({ shell: { FRONT_PORT: '  ' }, file: { FRONT_PORT: '8300' } })).toBe(8300);
   });
 
-  it('takes the port of the env file of the backend when the shell says nothing', () => {
-    const dir = backendWithEnvFile({ name: '.env', content: 'APP_NAME=sso\nSERVER_PORT=8301\n' });
+  it('takes the port of the env file of the mode of the backend when the shell says nothing', () => {
+    const dir = backendWithEnvFile({ name: '.env.development', content: 'SERVER_PORT=8301\n' });
 
     expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(8301);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('ignores the generic env file of the backend, because the file of the mode is the only source', () => {
+    const dir = backendWithEnvFile({ name: '.env', content: 'SERVER_PORT=8301\n' });
+
+    expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(DEFAULT_BACK_PORT);
 
     rmSync(dir, { recursive: true, force: true });
   });
@@ -209,9 +205,7 @@ describe('the precedence between the shell and the env file', () => {
   it('ignores a port of the env file of the backend that is not valid', () => {
     const dir = backendWithEnvFile({ name: '.env.development', content: 'SERVER_PORT=eight\n' });
 
-    writeFileSync(join(dir, '.env'), 'SERVER_PORT=8301\n');
-
-    expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(8301);
+    expect(resolveBackPort({ shell: {}, backendDir: dir })).toBe(DEFAULT_BACK_PORT);
 
     rmSync(dir, { recursive: true, force: true });
   });
@@ -269,17 +263,15 @@ describe('the env files of the project', () => {
   });
 
   it('lists the env files of the backend in the order the backend reads them', () => {
-    expect(backendEnvFiles({ dir: '/app/back' })).toEqual([
-      '/app/back/.env.development',
-      '/app/back/.env',
-    ]);
+    expect(backendEnvFiles({ dir: '/app/back' })).toEqual(['/app/back/.env.development']);
     expect(backendEnvFiles({ dir: '/app/back', appEnv: 'development' })).toEqual([
       '/app/back/.env.development',
-      '/app/back/.env',
     ]);
     expect(backendEnvFiles({ dir: '/app/back', appEnv: 'production' })).toEqual([
       '/app/back/.env.production',
-      '/app/back/.env',
+    ]);
+    expect(backendEnvFiles({ dir: '/app/back', appEnv: 'testing' })).toEqual([
+      '/app/back/.env.testing',
     ]);
   });
 
@@ -408,5 +400,94 @@ describe('the Vite development server', () => {
     expect(warn).not.toHaveBeenCalled();
 
     warn.mockRestore();
+  });
+});
+
+describe('the variables that reach the application', () => {
+  it('publishes the variables of the env file of the mode', async () => {
+    const dir = frontWithEnvFile({
+      name: '.env.development',
+      content: 'VITE_API_URL=http://localhost:8000/api\n',
+    });
+
+    const config = await loadConfig({ frontDir: dir });
+    const define = (config.define ?? {}) as Record<string, string>;
+
+    expect(define['import.meta.env.VITE_API_URL']).toBe('"http://localhost:8000/api"');
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('never publishes a variable of the generic file', async () => {
+    const dir = frontWithEnvFile({
+      name: '.env',
+      content: 'VITE_ONLY_GENERIC=http://localhost:9999/api\n',
+    });
+
+    const config = await loadConfig({ frontDir: dir });
+    const define = (config.define ?? {}) as Record<string, string>;
+
+    expect(define['import.meta.env.VITE_ONLY_GENERIC']).toBe('undefined');
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('never publishes a variable of a local variant', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dev-ports-front-'));
+
+    writeFileSync(join(dir, '.env.local'), 'VITE_ONLY_LOCAL=1\n');
+
+    const config = await loadConfig({ frontDir: dir });
+    const define = (config.define ?? {}) as Record<string, string>;
+
+    expect(define['import.meta.env.VITE_ONLY_LOCAL']).toBe('undefined');
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('lets the shell win over the env file of the mode', async () => {
+    vi.stubEnv('VITE_API_URL', 'http://localhost:9000/api');
+
+    const dir = frontWithEnvFile({
+      name: '.env.development',
+      content: 'VITE_API_URL=http://localhost:8000/api\n',
+    });
+
+    const config = await loadConfig({ frontDir: dir });
+    const define = (config.define ?? {}) as Record<string, string>;
+
+    expect(define['import.meta.env.VITE_API_URL']).toBe('"http://localhost:9000/api"');
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reports the declarations of the ignored files at startup', async () => {
+    const dir = frontWithEnvFile({ name: '.env', content: 'VITE_ONLY_GENERIC=1\n' });
+    const previous = process.env.VITEST;
+
+    delete process.env.VITEST;
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    let lines: string[] = [];
+
+    try {
+      await loadConfig({ frontDir: dir });
+
+      lines = warn.mock.calls.map((call) => String(call[0]));
+    } finally {
+      if (previous === undefined) {
+        delete process.env.VITEST;
+      } else {
+        process.env.VITEST = previous;
+      }
+
+      warn.mockRestore();
+    }
+
+    expect(lines.join('\n')).toContain('VITE_ONLY_GENERIC');
+    expect(lines.join('\n')).toContain(join(dir, '.env.development'));
+
+    rmSync(dir, { recursive: true, force: true });
   });
 });

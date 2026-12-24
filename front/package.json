@@ -4,6 +4,9 @@
   "private": true,
   "description": "An Ionic project",
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "dev": "node scripts/ionic-serve.mjs",
     "dev:vite": "vite",
