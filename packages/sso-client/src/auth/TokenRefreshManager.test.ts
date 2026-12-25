@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import { TokenRefreshManager } from "./TokenRefreshManager";
 
@@ -31,6 +31,13 @@ function createHarness(overrides: { accessToken?: string | null } = {}) {
 }
 
 describe("TokenRefreshManager", () => {
+  afterEach(() => {
+    // The spy on `axios.request` is restored between the tests: without it,
+    // the second spy reuses the first one and the recorded calls of the
+    // previous test leak into the assertions of this one.
+    vi.restoreAllMocks();
+  });
+
   it("refreshes via /refresh-token with body transport and stores rotated refresh token", async () => {
     const requestSpy = vi
       .spyOn(axios, "request")
