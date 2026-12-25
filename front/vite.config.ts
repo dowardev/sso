@@ -1,9 +1,7 @@
-/// <reference types="vitest" />
-
 import legacy from '@vitejs/plugin-legacy';
 import vue from '@vitejs/plugin-vue';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import type { UserConfigEnv } from 'vite';
 import { frontPortEnv, resolveDevPorts } from './config/devPorts';
 import { CLIENT_ENV_PREFIX, modeEnvDefines, modeEnvReport, resolveModeEnv } from './config/envMode';

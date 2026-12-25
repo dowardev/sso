@@ -7,3 +7,5 @@ allowBuilds:
   cypress: true
   esbuild: true
   vue-demi: true
+overrides:
+  oxfmt>tinypool: 2.2.0
