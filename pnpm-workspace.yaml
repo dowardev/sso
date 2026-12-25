@@ -9,3 +9,7 @@ allowBuilds:
   vue-demi: true
 overrides:
   oxfmt>tinypool: 2.2.0
+  npm-run-all2>minimatch: 11.0.22
+  '@vue/language-core>minimatch': 11.0.22
+  editorconfig>minimatch: 11.0.22
+  js-beautify>glob: 14.0.6
