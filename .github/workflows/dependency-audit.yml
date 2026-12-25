@@ -1,0 +1,112 @@
+# ============================================================
+# sso — daily dependency audit
+#
+# The Dependabot pull requests are gone (see #75), and the Dependabot
+# alerts radar covers the npm ecosystem only: this repository's PHP
+# dependencies show up in the dependency graph inventory, but GitHub
+# raises no advisory for them — it never did, not even for the 62
+# advisories `composer audit --locked` reported in back/ and
+# packages/sso-server/ before the drain.
+#
+# So the coverage has to come from somewhere. It used to live in the
+# `dependency_audit` job of ci.yml (removed in #79), which failed every
+# pull request over an advisory backlog nobody read: it was noise in the
+# pull request list and it never reached an inbox.
+#
+# This workflow keeps the coverage and drops both problems. It runs on a
+# schedule instead of on every pull request, it opens nothing, and it
+# fails — which is what makes GitHub send the notification — only when a
+# committed lockfile actually carries an advisory. A clean run is green
+# and silent.
+#
+# npm is audited here too, even though the Dependabot alerts radar also
+# covers it: the radar mails only critical and high severity findings,
+# while `pnpm audit` reports every severity. The Dependabot alert email
+# stays off, so a finding is still reported exactly once.
+# ============================================================
+
+name: dependency_audit
+
+on:
+  schedule:
+    # Daily at 06:00. The noise does not depend on the frequency: a clean
+    # run is green and mails nothing, so the cadence only sets how long a
+    # new advisory can sit unnoticed.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit_dependencies:
+    name: audit_dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.3.0'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # Each audit keeps its own exit code and writes its output to the
+      # run summary, so the notification email points at a run that opens
+      # with the table of findings instead of a raw log.
+
+      - name: Audit the npm dependencies
+        run: |
+          set +e
+          pnpm audit > npm-audit.txt 2>&1
+          code=$?
+          set -e
+          {
+            echo '### npm dependencies'
+            echo '```'
+            cat npm-audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+      # `--locked` audits the committed lockfile. Without it `composer
+      # audit` reads the INSTALLED packages, and this job runs on a fresh
+      # checkout with no install, so it would never analyse the committed
+      # lockfile.
+      - name: Audit the backend dependencies
+        working-directory: back
+        run: |
+          set +e
+          composer audit --locked --no-interaction > composer-audit.txt 2>&1
+          code=$?
+          set -e
+          {
+            echo '### back/ — Composer dependencies'
+            echo '```'
+            cat composer-audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+      - name: Audit the server package dependencies
+        working-directory: packages/sso-server
+        run: |
+          set +e
+          composer audit --locked --no-interaction > composer-audit.txt 2>&1
+          code=$?
+          set -e
+          {
+            echo '### packages/sso-server/ — Composer dependencies'
+            echo '```'
+            cat composer-audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
