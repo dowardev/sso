@@ -62,8 +62,15 @@ jobs:
       # Each audit keeps its own exit code and writes its output to the
       # run summary, so the notification email points at a run that opens
       # with the table of findings instead of a raw log.
+      #
+      # The three audits must all RUN, so they carry `continue-on-error`
+      # and the job fails at the end: a failing npm audit must not stop
+      # the PHP audits, or the run that notifies would hide half of the
+      # findings.
 
       - name: Audit the npm dependencies
+        id: audit_npm
+        continue-on-error: true
         run: |
           set +e
           pnpm audit > npm-audit.txt 2>&1
@@ -75,13 +82,15 @@ jobs:
             cat npm-audit.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          exit $code
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
 
       # `--locked` audits the committed lockfile. Without it `composer
       # audit` reads the INSTALLED packages, and this job runs on a fresh
       # checkout with no install, so it would never analyse the committed
       # lockfile.
       - name: Audit the backend dependencies
+        id: audit_back
+        continue-on-error: true
         working-directory: back
         run: |
           set +e
@@ -94,9 +103,11 @@ jobs:
             cat composer-audit.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          exit $code
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
 
       - name: Audit the server package dependencies
+        id: audit_server
+        continue-on-error: true
         working-directory: packages/sso-server
         run: |
           set +e
@@ -109,4 +120,24 @@ jobs:
             cat composer-audit.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          exit $code
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Fail the run if any lockfile carries an advisory
+        run: |
+          npm_code='${{ steps.audit_npm.outputs.exit_code }}'
+          back_code='${{ steps.audit_back.outputs.exit_code }}'
+          server_code='${{ steps.audit_server.outputs.exit_code }}'
+          {
+            echo '### Result'
+            echo
+            echo '| ecosystem | exit code |'
+            echo '| --- | --- |'
+            echo "| npm | $npm_code |"
+            echo "| back/ | $back_code |"
+            echo "| packages/sso-server/ | $server_code |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$npm_code" != 0 ] || [ "$back_code" != 0 ] || [ "$server_code" != 0 ]; then
+            echo "::error::Dependency advisories found (npm=$npm_code, back=$back_code, packages/sso-server=$server_code). The findings are in the run summary."
+            exit 1
+          fi
+          echo "No advisories in npm, back/ or packages/sso-server/."
