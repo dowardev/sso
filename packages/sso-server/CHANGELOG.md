@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **The Composer advisories affecting the resolved tree are cleared**: `egulias/email-validator` moves from `4.0.5` to `4.0.7`, `league/commonmark` from `2.11.4` to `2.12.0` and `nette/utils` from `v4.1.6` to `v4.1.7`. `composer audit --locked` reports no known advisories.
+- **The Composer advisories affecting the resolved tree are cleared**: `egulias/email-validator` moves from `4.0.5` to `4.0.7`, `league/commonmark` moves from `2.11.4` to `2.12.0` and `nette/utils` moves from `v4.1.6` to `v4.1.7`. `composer audit --locked` reports no known advisories.
 
 ### Fixed
 
