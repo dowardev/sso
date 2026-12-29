@@ -29,32 +29,27 @@ class ReleaseVersionTest extends TestCase
             'CHANGELOG.md has no released version heading'
         );
 
-        $current = $matches[1][0];
+        $versions = $matches[1];
+        $current = $versions[0];
 
         $this->assertSame(
             $manifest['version'],
             $current,
             'composer.json version must equal the current CHANGELOG release'
         );
+
+        $sorted = $versions;
+        usort($sorted, static fn (string $a, string $b): int => version_compare($b, $a));
+
         $this->assertSame(
-            $current,
-            $this->newest($matches[1]),
+            $sorted,
+            $versions,
             'the CHANGELOG version headings must stay ordered newest first'
         );
-    }
-
-    /**
-     * @param  list<string>  $versions
-     */
-    private function newest(array $versions): string
-    {
-        $newest = $versions[0];
-        foreach ($versions as $version) {
-            if (version_compare($version, $newest, '>')) {
-                $newest = $version;
-            }
-        }
-
-        return $newest;
+        $this->assertSame(
+            count($versions),
+            count(array_unique($versions)),
+            'each CHANGELOG version heading must appear exactly once'
+        );
     }
 }

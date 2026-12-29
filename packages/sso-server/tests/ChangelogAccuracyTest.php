@@ -99,8 +99,14 @@ class ChangelogAccuracyTest extends TestCase
 
     public function test_the_changelog_does_not_claim_that_ci_declares_the_php_floor(): void
     {
-        $this->assertStringNotContainsString('and CI already declare', $this->changelog());
-        $this->assertStringContainsString('CI itself runs PHP 8.4', $this->changelog());
+        $changelog = $this->changelog();
+
+        $this->assertDoesNotMatchRegularExpression(
+            '/CI\b[^.]*\bdeclares?\b[^.]*\b(floor|minimum|requirement)s?\b/i',
+            $changelog,
+            'the changelog must not claim that CI declares the PHP floor'
+        );
+        $this->assertStringContainsString('CI itself runs PHP 8.4', $changelog);
     }
 
     public function test_the_security_entry_of_the_current_release_matches_the_locked_versions(): void
@@ -135,6 +141,18 @@ class ChangelogAccuracyTest extends TestCase
         $this->assertStringContainsString('`egulias/email-validator` moves from `4.0.5` to `4.0.7`', $security);
         $this->assertStringContainsString('`league/commonmark` moves from `2.11.4` to `2.12.0`', $security);
         $this->assertStringContainsString('`nette/utils` moves from `v4.1.6` to `v4.1.7`', $security);
+
+        preg_match_all(
+            '/`([a-z0-9\/_.-]+)` moves from `([^`]+)` to `([^`]+)`/',
+            $security,
+            $found,
+            PREG_SET_ORDER
+        );
+        $this->assertCount(
+            3,
+            $found,
+            'the 0.3.0 Security entry must name every package it upgrades, and only those'
+        );
     }
 
     public function test_the_changelog_does_not_claim_pint_1322_is_the_first_release_clearing_the_advisory(): void
