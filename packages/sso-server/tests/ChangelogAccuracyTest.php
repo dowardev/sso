@@ -26,39 +26,7 @@ class ChangelogAccuracyTest extends TestCase
         );
     }
 
-    private function changelog(): string
-    {
-        return (string) file_get_contents(dirname(__DIR__).'/CHANGELOG.md');
-    }
-
-    public function test_the_platform_pin_lives_in_the_manifest_and_is_mirrored_by_the_lockfile(): void
-    {
-        $manifest = $this->manifest();
-
-        $this->assertSame('8.3.0', $manifest['config']['platform']['php']);
-        $this->assertSame($manifest['config']['platform']['php'], $this->lock()['platform-overrides']['php']);
-        $this->assertFileDoesNotExist(dirname(__DIR__).'/config/platform.php');
-        $this->assertStringContainsString(
-            'the `config.platform.php` entry in `composer.json` pins the lockfile',
-            $this->changelog()
-        );
-    }
-
-    public function test_the_changelog_never_points_at_a_config_platform_php_file(): void
-    {
-        $this->assertStringNotContainsString(
-            '`config.platform.php` pins the lockfile',
-            $this->changelog()
-        );
-    }
-
-    public function test_the_changelog_does_not_claim_that_ci_declares_the_php_floor(): void
-    {
-        $this->assertStringNotContainsString('and CI already declare', $this->changelog());
-        $this->assertStringContainsString('CI itself runs PHP 8.4', $this->changelog());
-    }
-
-    public function test_the_security_entry_states_the_locked_versions(): void
+    private function lockedVersions(): array
     {
         $locked = [];
         foreach ($this->lock()['packages'] as $package) {
@@ -68,14 +36,105 @@ class ChangelogAccuracyTest extends TestCase
             $locked[$package['name']] = $package['version'];
         }
 
-        $this->assertSame('4.0.7', $locked['egulias/email-validator']);
-        $this->assertSame('2.12.0', $locked['league/commonmark']);
-        $this->assertSame('v4.1.7', $locked['nette/utils']);
+        return $locked;
+    }
 
+    private function changelog(): string
+    {
+        return (string) file_get_contents(dirname(__DIR__).'/CHANGELOG.md');
+    }
+
+    /**
+     * The body of the given release, from its heading up to the next release heading.
+     */
+    private function releaseSection(string $version): string
+    {
+        $pattern = '/^## \['.preg_quote($version, '/').'\].*?(?=^## \[|\z)/ms';
+
+        $this->assertSame(
+            1,
+            preg_match($pattern, $this->changelog(), $matches),
+            'CHANGELOG.md has no section for version '.$version
+        );
+
+        return $matches[0];
+    }
+
+    /**
+     * The Security subsection of a release body, or an empty string when it has none.
+     */
+    private function securitySection(string $section): string
+    {
+        $pattern = '/^### Security\s*$.*?(?=^### |^## \[|\z)/ms';
+
+        return preg_match($pattern, $section, $matches) === 1 ? $matches[0] : '';
+    }
+
+    public function test_the_platform_pin_lives_in_the_manifest_and_is_mirrored_by_the_lockfile(): void
+    {
+        $manifest = $this->manifest();
+
+        $this->assertSame('8.3.0', $manifest['config']['platform']['php']);
+        $this->assertSame($manifest['config']['platform']['php'], $this->lock()['platform-overrides']['php']);
+        $this->assertFileDoesNotExist(dirname(__DIR__).'/config/platform.php');
+    }
+
+    public function test_the_changelog_describes_the_platform_pin_as_a_manifest_entry(): void
+    {
         $changelog = $this->changelog();
-        $this->assertStringContainsString('`egulias/email-validator` moves from `4.0.5` to `4.0.7`', $changelog);
-        $this->assertStringContainsString('`league/commonmark` from `2.11.4` to `2.12.0`', $changelog);
-        $this->assertStringContainsString('`nette/utils` from `v4.1.6` to `v4.1.7`', $changelog);
+
+        // `config.platform.php` is a composer.json configuration key, not a file: the changelog
+        // must name it exactly once, and only as an entry of the manifest.
+        $this->assertSame(
+            1,
+            substr_count($changelog, 'config.platform.php'),
+            'the platform pin must be mentioned exactly once, as a manifest entry'
+        );
+        $this->assertStringContainsString(
+            'the `config.platform.php` entry in `composer.json` pins the lockfile',
+            $changelog
+        );
+        $this->assertStringNotContainsString('config/platform.php', $changelog);
+    }
+
+    public function test_the_changelog_does_not_claim_that_ci_declares_the_php_floor(): void
+    {
+        $this->assertStringNotContainsString('and CI already declare', $this->changelog());
+        $this->assertStringContainsString('CI itself runs PHP 8.4', $this->changelog());
+    }
+
+    public function test_the_security_entry_of_the_current_release_matches_the_locked_versions(): void
+    {
+        $manifest = $this->manifest();
+        $security = $this->securitySection($this->releaseSection($manifest['version']));
+
+        if ($security === '') {
+            $this->markTestSkipped('the current release declares no security changes');
+        }
+
+        preg_match_all(
+            '/`([a-z0-9\/_.-]+)` moves from `([^`]+)` to `([^`]+)`/',
+            $security,
+            $matches,
+            PREG_SET_ORDER
+        );
+        $this->assertNotEmpty($matches, 'the Security entry must state each package as "moves from X to Y"');
+
+        $locked = $this->lockedVersions();
+        foreach ($matches as $match) {
+            $this->assertArrayHasKey($match[1], $locked, $match[1].' is not part of the resolved tree');
+            $this->assertSame($match[3], $locked[$match[1]], $match[1].' does not match the locked version');
+            $this->assertNotSame($match[2], $match[3], $match[1].' is declared as upgraded but states the same version');
+        }
+    }
+
+    public function test_the_security_entry_of_the_0_3_0_release_states_its_versions(): void
+    {
+        $security = $this->securitySection($this->releaseSection('0.3.0'));
+
+        $this->assertStringContainsString('`egulias/email-validator` moves from `4.0.5` to `4.0.7`', $security);
+        $this->assertStringContainsString('`league/commonmark` moves from `2.11.4` to `2.12.0`', $security);
+        $this->assertStringContainsString('`nette/utils` moves from `v4.1.6` to `v4.1.7`', $security);
     }
 
     public function test_the_changelog_does_not_claim_pint_1322_is_the_first_release_clearing_the_advisory(): void
