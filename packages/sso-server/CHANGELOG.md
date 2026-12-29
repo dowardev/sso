@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
 ### Changed
 
 - **BREAKING: the package now requires PHP 8.3**: `laravel/pint` `1.32.2` is the first release that clears its own security advisory, and every Pint release that clears it requires PHP `^8.3.0`; no Pint release resolves the advisory while still supporting PHP 8.2. The package therefore raises its platform floor from PHP `^8.2` to PHP `^8.3`, which is the floor the rest of the monorepo (`back/`) and CI already declare, and `config.platform.php` pins the lockfile to that floor so the resolved tree can never demand a newer runtime than the manifest declares. The published Laravel constraint is unchanged (`^11.0 || ^12.0 || ^13.0`).

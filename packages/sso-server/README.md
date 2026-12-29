@@ -2,7 +2,7 @@
 
 Server-side library for SSO authentication in Laravel with **DPoP** (Demonstrating Proof-of-Possession) verification and JWT validation via JWKS.
 
-Designed to integrate with the central SSO server and expose authentication and role middleware (`SsoAuthMiddleware`, `SsoRoleMiddleware`), user resolvers, and an HTTP client (`SsoServerClient`) to consume the SSO server's `GET /api/auth/me` endpoint.
+Designed to integrate with the central SSO server and expose authentication and role middleware (`SsoAuthMiddleware`, `SsoRoleMiddleware`), user resolvers, and an HTTP client (`SsoServerClient`) to consume the SSO server's API. The roles of a user are read over the `client_credentials` service channel, described below.
 
 ## Requirements
 
