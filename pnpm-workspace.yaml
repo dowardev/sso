@@ -9,7 +9,13 @@ allowBuilds:
   vue-demi: true
 overrides:
   oxfmt>tinypool: 2.2.0
-  npm-run-all2>minimatch: 11.0.22
-  '@vue/language-core>minimatch': 11.0.22
-  editorconfig>minimatch: 11.0.22
+  npm-run-all2>minimatch: 11.0.25
+  '@vue/language-core>minimatch': 11.0.25
+  editorconfig>minimatch: 11.0.25
+  '@typescript-eslint/typescript-estree>minimatch': 11.0.25
+  'glob@14.0.6>minimatch': 11.0.25
+  'glob@15.0.10>minimatch': 11.0.25
   js-beautify>glob: 14.0.6
+  # @capacitor/cli pins tar 8.2.0; the advisories of the symlink extraction
+  # and of the tarball overwrite are fixed in 8.2.2.
+  '@capacitor/cli>tar': 8.2.2

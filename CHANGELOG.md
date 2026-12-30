@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The npm toolchain no longer carries the advisories published after the drain**: the `minimatch` versions pinned by the linters and by `glob`, and the `tar` version pinned by the Capacitor CLI, published their patches after the last drain, so the daily audit found them again. Only the vulnerable transitives move to a patched version; every parent keeps the version it declares.
+    - `pnpm-workspace.yaml` — `npm-run-all2>minimatch`, `@vue/language-core>minimatch`, `editorconfig>minimatch`, `@typescript-eslint/typescript-estree>minimatch`, `glob@14.0.6>minimatch` and `glob@15.0.10>minimatch` move to `minimatch` 11.0.25, and `@capacitor/cli>tar` moves to `tar` 8.2.2. The selectors stay two-level and scoped by parent: a global `minimatch` override breaks the callable copy that ESLint loads, and the `minimatch` 3 that ESLint itself uses is left untouched.
+    - `pnpm-lock.yaml` — regenerated with the overrides. `pnpm audit` reports zero advisories for the npm workspace.
+
 - **Dependency advisories are drained in reviewable slices instead of by a bot or a CI job**: the `dependency_audit` job audited the committed lockfiles on every pull request, but its steps were informative (`continue-on-error`), so a red advisory lived in a log nobody reads and the backlog was invisible in the pull request list. The job is removed, and the advisories are now drained by hand, one slice at a time, against the backlog tracked in #24.
     - `.github/workflows/ci.yml` — the `dependency_audit` job and its stage are removed. The job was never one of the required checks of the `main-protection` ruleset, so no merge gate changes.
     - `.github/dependabot.yml` — removed in #75: the weekly version-update pull requests it opened were noise in the pull request list, and the advisory channel it claimed to provide was never the one it delivered.
