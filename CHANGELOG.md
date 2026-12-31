@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.39.0] - 2026-12-30
+
 ### Security
 
 - **The npm toolchain no longer carries the advisories published after the drain**: the `minimatch` versions pinned by the linters and by `glob`, and the `tar` version pinned by the Capacitor CLI, published their patches after the last drain, so the daily audit found them again. Only the vulnerable transitives move to a patched version; every parent keeps the version it declares.

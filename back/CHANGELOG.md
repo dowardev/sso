@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.39.0] - 2026-12-30
+
 ### Added
 
 - **The SSO answers role queries over a service channel**: `GET /api/users/{user}/roles` returns the roles of a user for a caller that authenticates with a `client_credentials` token, in the same role shape `/me` returns. It is the channel a backend uses to resolve the roles of a user whose access token is DPoP-bound, and therefore cannot be replayed from a server.
