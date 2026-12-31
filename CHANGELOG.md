@@ -9,11 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.40.0] - 2026-12-31
+
 ### Changed
 
 - **The client package's own test suite is a gate of the pipeline**: the ten vitest files of `@dowardev/sso-client` never ran in the pipeline — `client_lint` only typechecked the package — so a package published to a public registry could ship without its suite ever being executed.
     - `.github/workflows/ci.yml` — the new `client_test` job installs the package with `--frozen-lockfile --filter @dowardev/sso-client...` and runs `vitest run` (76 tests). `publish_npm` now depends on it, so a red suite blocks the npm publication instead of only annotating a log.
     - `packages/sso-client/vite.config.ts` — the package had no vitest configuration, so the suite ran with vitest's default 5 s per-test budget while its slowest test, the PBKDF2 derivation in `crypto/ZkeClient.test.ts`, needs about 1.5 s on a warm machine and roughly ten times that on a cold runner. A cold run timed out on it once in twelve runs, and a cold run is exactly what the pipeline does, so the budget is set to 20 s. No assertion changes.
+
+### Fixed
+
+- **The npm client is republished as `0.4.1` with the `@scure/bip39` that the monorepo resolves today**: the published `0.4.0` tarball was built in October, when the lockfile resolved `@scure/bip39` 2.3.0, and vite inlines that dependency into the bundle. The range in the manifest does not re-resolve it for the consumer, so every application that installed `0.4.0` kept running the 2.3.0 code even though the monorepo has required `^2.4.0` since December. The republished package carries 2.5.0, and the marker of the newer code — the `expected well-formed Unicode string` validation that `2.5.0` adds — is present in the rebuilt bundle and absent from the published `0.4.0` one.
+    - `packages/sso-client/package.json` — the version moves to `0.4.1`. The public API is unchanged from `0.4.0`: the change is the bundled dependency and the rebuild with the current toolchain.
 
 ## [v0.39.0] - 2026-12-30
 

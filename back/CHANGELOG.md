@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.40.0] - 2026-12-31
+
+### Changed
+
+- No backend changes in this release: it covers the client package republication, the frontend bundle and the CI gate that the client test suite installs.
+
 ## [v0.39.0] - 2026-12-30
 
 ### Added

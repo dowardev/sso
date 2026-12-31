@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-31
+
+### Changed
+
+- **The published bundle carries the `@scure/bip39` that the monorepo resolves today**: the `0.4.0` tarball was built in October, when the lockfile resolved `@scure/bip39` 2.3.0, and vite inlines the dependency into `dist`. The range in the manifest does not re-resolve it for the consumer, so an application that installed `0.4.0` kept running the 2.3.0 code even though the monorepo has required `^2.4.0` since December. This release rebuilds the package against the current lockfile, so the shipped bundle carries 2.5.0.
+    - `package.json` — the version moves to `0.4.1`. The public API is unchanged from `0.4.0`: this is a patch release that refreshes what is inside the bundle and nothing else.
+- **An application that moves from the `0.2.x` line reads two entries before this one**: `0.3.0` changed when a DPoP proof is built and how the `#profile=` fragment is erased from the callback URL, and `0.4.0` moved the DPoP key to ECDSA P-256 (ES256). A stored RSA key keeps signing until the application rotates it, because the backend accepts both key types during the cutover; `hasLegacyRsaKey()` and `forceRotateLegacyKeys()` are the helpers that report and shorten that tail.
+
 ## [0.4.0] - 2026-10-11
 
 ### Added
