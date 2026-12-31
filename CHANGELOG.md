@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The client package's own test suite is a gate of the pipeline**: the ten vitest files of `@dowardev/sso-client` never ran in the pipeline — `client_lint` only typechecked the package — so a package published to a public registry could ship without its suite ever being executed.
+    - `.github/workflows/ci.yml` — the new `client_test` job installs the package with `--frozen-lockfile --filter @dowardev/sso-client...` and runs `vitest run` (76 tests). `publish_npm` now depends on it, so a red suite blocks the npm publication instead of only annotating a log.
+
 ## [v0.39.0] - 2026-12-30
 
 ### Security
