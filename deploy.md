@@ -6,6 +6,23 @@
 
 ## Deploy Log
 
+### v0.39.0 — 2026-12-30
+
+- **Environment**: production
+- **Source tag**: `v0.39.0`
+- **Status**: shipped
+- **Per-package versions**:
+  - root: 0.38.0 → **0.39.0**
+  - `front`: 0.28.0 → **0.29.0**
+  - `back`: no `version` field (`composer.json` has none; the git tag is the source of truth)
+  - `@dowardev/sso-client`: 0.4.0 (unchanged — the npm publish is skipped because that version is already on the registry)
+  - `dowardev/sso-server`: 0.2.1 → **0.3.0** (published to Packagist through the subtree split)
+- **Migration notes**: this release carries two schema and data migrations, and the backend deploy runs `php artisan migrate --force --env=production`:
+  - `2026_11_18_000000_add_client_secret_hash_to_sso_clients_table` — adds the `client_secret_hash` column to `sso_clients` and populates it from the secrets already stored. The plaintext is removed lazily, the first time each client authenticates successfully.
+  - `2026_11_18_000001_hash_oauth_auth_codes_table` — converts the OAuth authorization codes already stored into SHA-256 digests. It is re-runnable and verifies at the end that no row keeps a plaintext code.
+  - The release also carries the dependency drain of the npm and Composer trees and the scheduled `dependency_audit` workflow that reports it.
+- **Rollback notes**: rolling the application back to v0.38.0 keeps the `client_secret_hash` column and the hashed authorization codes: both migrations roll back as a no-op on purpose. A client that has already authenticated once has no plaintext secret left by design, so rolling the application back requires re-registering the client secrets. No other data impact and no schema change beyond the two migrations above.
+
 ### v0.38.0 — 2026-11-23
 
 - **Environment**: production

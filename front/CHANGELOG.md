@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.39.0] - 2026-12-30
+
 ### Changed
 
 - **The unit suite is one non-interactive command that reports the coverage**: `test:unit` was `vitest` in watch mode, so the documented command never terminated and was not the command CI runs, and there was no coverage configuration at all, so the untested gap was an assumption. The script is now `vitest run --coverage`, CI runs exactly that script, and the coverage uses the v8 provider with the `text` table in the log and the `lcov` report written to `front/coverage`.
