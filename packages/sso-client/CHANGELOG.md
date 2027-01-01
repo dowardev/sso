@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2027-01-01
+
+### Fixed
+
+- **The manifest names the repository that actually hosts the code**: the `repository` field of the package declared `https://gitlab.com/dowardev/sso`, the host the project used before the migration to GitHub. npm validates the provenance bundle of a publish by comparing that field with the repository that runs the workflow, so every publish of this package with `--provenance` was rejected with `E422 Unprocessable Entity ... Failed to validate repository information`, whichever credential it used.
+    - `package.json` — the `repository` field is now `https://github.com/dowardev/sso`. Nothing else changes: the public API is identical to `0.4.1` and the bundle is the same build. The version moves to `0.4.2` because npm versions are immutable, so the correction cannot travel in `0.4.1`.
+
 ## [0.4.1] - 2026-12-31
 
 ### Changed
