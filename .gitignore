@@ -34,6 +34,13 @@ scripts/deploy.conf
 scripts/deploy.conf
 scripts/deploy/.env
 
+# Pi runtime state: only the profile declaration of the repository is tracked
+!.pi/
+.pi/*
+!.pi/gentle-ai/
+.pi/gentle-ai/*
+!.pi/gentle-ai/profile.json
+
 # Backups
 task_plan.md
 progress.md
