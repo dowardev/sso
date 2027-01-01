@@ -6,6 +6,20 @@
 
 ## Deploy Log
 
+### v0.40.0 — 2026-12-31
+
+- **Environment**: production
+- **Source tag**: `v0.40.0`
+- **Status**: shipped
+- **Per-package versions**:
+  - root: 0.39.0 → **0.40.0**
+  - `front`: 0.29.0 → **0.30.0**
+  - `back`: no `version` field (`composer.json` has none; the git tag is the source of truth)
+  - `@dowardev/sso-client`: 0.4.0 → **0.4.1** (published to npm)
+  - `dowardev/sso-server`: 0.3.0 (unchanged — the split tag `v0.3.0` already exists, so the publish job skips it)
+- **Migration notes**: none — this release carries no schema change, so the backend deploy's `php artisan migrate --force --env=production` finds nothing pending.
+- **Rollback notes**: rolling the application back to v0.39.0 leaves `@dowardev/sso-client@0.4.1` on npm, because npm versions are immutable: an application that resolves `^0.4.1` keeps the new client after the rollback. The difference is the bundled `@scure/bip39` version and nothing else, and the backend of both v0.39.0 and v0.40.0 accepts the ES256 DPoP proofs the client produces. The CI change rolls back with it: the pipeline goes back to a `client_lint` that only typechecks the package. No data impact and no schema change.
+
 ### v0.39.0 — 2026-12-30
 
 - **Environment**: production
@@ -632,9 +646,14 @@ gh api repos/dowardev/sso/environments/production/deployment-branch-policies \
   -X POST -f name='v*' -f type='tag'
 ```
 
-The environment also lists `dowardev` as a **required reviewer**, so the two
-deploy jobs sit in `waiting` until that reviewer approves the deployment
-(from the run page, or via the REST API `pending_deployments` endpoint).
+The environment used to list `dowardev` as a **required reviewer**, so the two
+deploy jobs sat in `waiting` until that reviewer approved the deployment
+(from the run page, or via the REST API `pending_deployments` endpoint). That
+protection was removed on 2026-12-31 by an explicit decision of the repository
+owner, who accepted the risk of an unattended deploy: a stable tag now starts
+the deploy on its own, with no human step between the tag and the server. The
+rest of the gate is unchanged — the tag is what triggers the pipeline, `main`
+never deploys, and the environment still decides which refs may deploy.
 
 ### 2. The deploy SSH key must be in the server's `authorized_keys`
 

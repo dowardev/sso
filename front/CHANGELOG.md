@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.30.0] - 2026-12-31
+
+### Changed
+
+- **The bundle carries the current `@scure/bip39`**: the frontend consumes the client package from the workspace, so the rebuilt client is what the bundle inlines. The assets shipped by this release carry `@scure/bip39` 2.5.0 instead of the 2.3.0 that the October build inlined.
+    - `packages/sso-client` — the workspace dependency was rebuilt for `0.4.1`.
+
 ## [v0.39.0] - 2026-12-30
 
 ### Changed
