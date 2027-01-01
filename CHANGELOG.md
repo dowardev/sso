@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.41.0] - 2027-01-01
+
+### Fixed
+
+- **The npm client can be published with provenance again**: the manifest of `@dowardev/sso-client` declared `https://gitlab.com/dowardev/sso`, the host the project used before the migration to GitHub. npm validates the provenance bundle of a publish by comparing that field with the repository that runs the workflow, so the publication of `v0.40.0` was rejected with `E422 Unprocessable Entity ... Failed to validate repository information` and the package had to be published by hand, without provenance.
+    - `packages/sso-client/package.json` — the `repository` field now names `https://github.com/dowardev/sso`, and the version of the client moves to `0.4.2`. With the field corrected, the publication job of the pipeline can authenticate through OIDC (trusted publishing) and attach the provenance attestation to the tarball.
+    - `package.json` — the version of the monorepo moves to `0.41.0`, the version the global tag carries. `packages/sso-server` stays at `0.3.0`: its Composer release already exists and the publication job skips a split tag that is already on the remote.
+
 ## [v0.40.0] - 2026-12-31
 
 ### Changed

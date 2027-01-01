@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.31.0] - 2027-01-01
+
+### Changed
+
+- **The bundle carries the rebuilt client**: the frontend consumes the client package from the workspace, so the rebuilt client is what the bundle inlines. This release carries the client `0.4.2`, whose manifest names the repository that actually hosts the code.
+    - `packages/sso-client` — the workspace dependency was rebuilt for `0.4.2`.
+
 ## [v0.30.0] - 2026-12-31
 
 ### Changed
